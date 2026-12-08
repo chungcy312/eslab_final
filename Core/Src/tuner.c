@@ -146,3 +146,18 @@ void HAL_DFSDM_FilterErrorCallback(DFSDM_Filter_HandleTypeDef *filter)
         dma_error = true;
     }
 }
+
+/* Read the same captured audio used by the tuner, without starting another DMA. */
+uint32_t Tuner_AudioPosition(void) { return captured; }
+
+int Tuner_ReadAudio(uint32_t *cursor, float samples[256])
+{
+    uint32_t end = captured;
+    if ((uint32_t)(end - *cursor) > CAPTURE_SAMPLES - DMA_HALF_SAMPLES) return -1;
+    if ((uint32_t)(end - *cursor) < DMA_HALF_SAMPLES) return 0;
+    for (unsigned i = 0; i < DMA_HALF_SAMPLES; ++i)
+        samples[i] = (float)capture[(*cursor + i) & (CAPTURE_SAMPLES - 1)] / 1953125.0f;
+    if ((uint32_t)(captured - *cursor) > CAPTURE_SAMPLES - DMA_HALF_SAMPLES) return -1;
+    *cursor += DMA_HALF_SAMPLES;
+    return 1;
+}

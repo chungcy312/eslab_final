@@ -6,3 +6,5 @@
 ../Core/Src/tuner.c:129:6:HAL_DFSDM_FilterRegConvHalfCpltCallback	2
 ../Core/Src/tuner.c:136:6:HAL_DFSDM_FilterRegConvCpltCallback	2
 ../Core/Src/tuner.c:143:6:HAL_DFSDM_FilterErrorCallback	2
+../Core/Src/tuner.c:151:10:Tuner_AudioPosition	1
+../Core/Src/tuner.c:153:5:Tuner_ReadAudio	5

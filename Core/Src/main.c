@@ -22,6 +22,10 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "tuner.h"
+#include "voice_control.h"
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
 
 /* USER CODE END Includes */
 
@@ -78,6 +82,145 @@ static void MX_USB_OTG_FS_PCD_Init(void);
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
 
+/* USART1 RX uses a small interrupt-fed ring so pitch analysis cannot lose commands. */
+static volatile unsigned char rx_ring[128];
+static volatile unsigned rx_head, rx_tail, rx_overflow;
+static volatile unsigned beat_pending;
+static volatile uint32_t buzzer_deadline;
+static volatile unsigned buzzer_on;
+static unsigned bpm = 60, metronome_mode, running;
+
+void USART1_IRQHandler(void)
+{
+    uint32_t flags = USART1->ISR;
+    if (flags & (USART_ISR_ORE | USART_ISR_FE | USART_ISR_NE)) {
+        USART1->ICR = USART_ICR_ORECF | USART_ICR_FECF | USART_ICR_NECF;
+        rx_overflow = 1;
+    }
+    if (flags & USART_ISR_RXNE) {
+        unsigned char c = (unsigned char)USART1->RDR;
+        unsigned next = (rx_head + 1U) % sizeof(rx_ring);
+        if (next == rx_tail) rx_overflow = 1;
+        else { rx_ring[rx_head] = c; rx_head = next; }
+    }
+}
+
+void TIM6_DAC_IRQHandler(void)
+{
+    if (TIM6->SR & TIM_SR_UIF) {
+        TIM6->SR = 0;
+        if (running && metronome_mode) {
+            HAL_GPIO_TogglePin(LED2_GPIO_Port, LED2_Pin);
+            HAL_GPIO_WritePin(ARD_D7_GPIO_Port, ARD_D7_Pin, GPIO_PIN_RESET);
+            buzzer_deadline = HAL_GetTick() + 80U;
+            buzzer_on = 1;
+            beat_pending = 1;
+        }
+    }
+}
+
+static void stop_beat(void)
+{
+    TIM6->CR1 &= ~TIM_CR1_CEN;
+    running = 0;
+    buzzer_on = 0;
+    HAL_GPIO_WritePin(ARD_D7_GPIO_Port, ARD_D7_Pin, GPIO_PIN_SET);
+    HAL_GPIO_WritePin(LED2_GPIO_Port, LED2_Pin, GPIO_PIN_RESET);
+}
+
+static void start_beat(void)
+{
+    TIM6->CR1 &= ~TIM_CR1_CEN;
+    TIM6->ARR = (600000U + bpm / 2U) / bpm - 1U;
+    TIM6->EGR = TIM_EGR_UG;
+    TIM6->SR = 0;
+    TIM6->CNT = 0;
+    running = 1;
+    TIM6->CR1 |= TIM_CR1_CEN;
+}
+
+static void report_status(const char *error)
+{
+    char buf[160];
+    int n = snprintf(buf, sizeof(buf), "{\"type\":\"state\",\"mode\":\"%s\",\"bpm\":%u,\"running\":%s,\"error\":\"%s\"}\r\n",
+        metronome_mode ? "metronome" : "tuner", bpm, running ? "true" : "false", error);
+    if (n > 0 && n < (int)sizeof(buf)) HAL_UART_Transmit(&huart1, (uint8_t*)buf, n, 25);
+}
+
+static void command(char *line)
+{
+    if (!strcmp(line, "MODE TUNER")) { stop_beat(); metronome_mode = 0; }
+    else if (!strcmp(line, "MODE METRONOME")) {
+        stop_beat(); metronome_mode = 1;
+        if (!Voice_Start()) { report_status("voice init failed"); return; }
+    }
+    else if (!strcmp(line, "START") && metronome_mode) start_beat();
+    else if (!strcmp(line, "STOP")) stop_beat();
+    else if (!strncmp(line, "BPM ", 4)) {
+        char *end;
+        long value = strtol(line + 4, &end, 10);
+        if (end == line + 4 || *end || value < 40 || value > 240) { report_status("invalid BPM"); return; }
+        bpm = (unsigned)value;
+        if (running) start_beat();
+    } else if (strcmp(line, "STATUS")) { report_status("invalid command"); return; }
+    report_status("");
+}
+
+static void control_init(void)
+{
+    GPIO_InitTypeDef gpio = {0};
+    HAL_GPIO_WritePin(ARD_D7_GPIO_Port, ARD_D7_Pin, GPIO_PIN_SET);
+    gpio.Pin = ARD_D7_Pin; gpio.Mode = GPIO_MODE_OUTPUT_PP;
+    gpio.Pull = GPIO_NOPULL; gpio.Speed = GPIO_SPEED_FREQ_LOW;
+    HAL_GPIO_Init(ARD_D7_GPIO_Port, &gpio);
+    __HAL_RCC_TIM6_CLK_ENABLE();
+    TIM6->PSC = 7999; /* 80 MHz timer clock / 8000 = 10 kHz */
+    TIM6->DIER = TIM_DIER_UIE;
+    HAL_NVIC_SetPriority(TIM6_DAC_IRQn, 2, 0);
+    HAL_NVIC_EnableIRQ(TIM6_DAC_IRQn);
+    HAL_NVIC_SetPriority(USART1_IRQn, 1, 0);
+    HAL_NVIC_EnableIRQ(USART1_IRQn);
+    USART1->CR1 |= USART_CR1_RXNEIE;
+}
+
+/* Keep the 80 ms pulse independent of the time spent in model inference. */
+void Metronome_SysTick(void)
+{
+    if (buzzer_on && (int32_t)(HAL_GetTick() - buzzer_deadline) >= 0) {
+        uint32_t mask = __get_PRIMASK();
+        __disable_irq();
+        if (buzzer_on && (int32_t)(HAL_GetTick() - buzzer_deadline) >= 0) {
+            HAL_GPIO_WritePin(ARD_D7_GPIO_Port, ARD_D7_Pin, GPIO_PIN_SET);
+            buzzer_on = 0;
+        }
+        __set_PRIMASK(mask);
+    }
+}
+
+static void control_poll(void)
+{
+    static char line[64];
+    static unsigned length, discard;
+    if (rx_overflow) { __disable_irq(); rx_tail = rx_head; rx_overflow = 0; __enable_irq(); length = 0; discard = 1; }
+    while (rx_tail != rx_head) {
+        char c = (char)rx_ring[rx_tail];
+        rx_tail = (rx_tail + 1U) % sizeof(rx_ring);
+        if (c == '\n') {
+            if (!discard) { line[length] = 0; command(line); }
+            else report_status("command too long or RX overflow");
+            length = discard = 0;
+        } else if (c != '\r' && !discard) {
+            if (length < sizeof(line) - 1) line[length++] = c; else discard = 1;
+        }
+    }
+    if (beat_pending) {
+        beat_pending = 0;
+        const char msg[] = "{\"type\":\"beat\"}\r\n";
+        HAL_UART_Transmit(&huart1, (uint8_t*)msg, sizeof(msg)-1, 25);
+    }
+}
+
+
 /* USER CODE END 0 */
 
 /**
@@ -119,6 +262,7 @@ int main(void)
   MX_USB_OTG_FS_PCD_Init();
   /* USER CODE BEGIN 2 */
   Tuner_Start(&hdfsdm1_filter0, &huart1);
+  control_init();
 
   /* USER CODE END 2 */
 
@@ -129,7 +273,17 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    Tuner_Poll();
+    control_poll();
+    if (!metronome_mode) Tuner_Poll();
+    else {
+        int voice = Voice_Poll();
+        if (voice) {
+            if (voice > 0 && bpm < 240U) ++bpm;
+            if (voice < 0 && bpm > 40U) --bpm;
+            if (running) start_beat();
+            report_status("");
+        }
+    }
   }
   /* USER CODE END 3 */
 }

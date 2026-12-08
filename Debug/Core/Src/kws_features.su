@@ -1,0 +1,5 @@
+../Core/Src/kws_features.c:25:6:kws_features_init	32	static
+../Core/Src/kws_features.c:52:13:fft512	56	static
+../Core/Src/kws_features.c:76:6:kws_features_frame	64	static
+../Core/Src/kws_features.c:112:5:kws_features_push	16	static
+../Core/Src/kws_features.c:129:5:kws_features_push_dfsdm	24	static

@@ -114,12 +114,13 @@ class TunerWindow:
     BAND = "#184C57"
     NEEDLE = "#F6CB6B"
 
-    def __init__(self, root):
+    def __init__(self, root, parent=None):
         self.root = root
-        self.root.title("STM32 Tuner")
-        self.root.geometry("720x455")
-        self.root.minsize(450, 290)
-        self.canvas = tk.Canvas(root, background=self.BACKGROUND, highlightthickness=0)
+        if parent is None:
+            self.root.title("STM32 Tuner")
+            self.root.geometry("720x455")
+            self.root.minsize(450, 290)
+        self.canvas = tk.Canvas(parent or root, background=self.BACKGROUND, highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
         self.reading = None
         self.connection = ""

@@ -51,6 +51,7 @@
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+extern void Metronome_SysTick(void);
 
 /* USER CODE END 0 */
 
@@ -187,6 +188,7 @@ void SysTick_Handler(void)
   /* USER CODE END SysTick_IRQn 0 */
   HAL_IncTick();
   /* USER CODE BEGIN SysTick_IRQn 1 */
+  Metronome_SysTick();
 
   /* USER CODE END SysTick_IRQn 1 */
 }

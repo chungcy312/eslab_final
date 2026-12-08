@@ -1,0 +1,2 @@
+../Core/Src/voice_control.c:20:6:Voice_Start	7
+../Core/Src/voice_control.c:36:5:Voice_Poll	12

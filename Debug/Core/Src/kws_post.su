@@ -1,0 +1,4 @@
+../Core/Src/kws_post.c:11:6:kws_post_init	16	static
+../Core/Src/kws_post.c:18:6:kws_post_frame	48	static
+../Core/Src/kws_post.c:44:14:window_margin_db	40	static
+../Core/Src/kws_post.c:58:5:kws_post_update	64	static

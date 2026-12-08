@@ -1,0 +1,13 @@
+../Core/Src/network.c:1206:9:network_configure_activations	16	static
+../Core/Src/network.c:1283:9:network_configure_weights	16	static
+../Core/Src/network.c:1352:9:ai_network_get_info	160	static
+../Core/Src/network.c:1399:9:ai_network_get_report	160	static
+../Core/Src/network.c:1446:10:ai_network_get_error	16	static
+../Core/Src/network.c:1453:10:ai_network_create	24	static
+../Core/Src/network.c:1464:10:ai_network_create_and_init	88	static
+../Core/Src/network.c:1499:12:ai_network_inputs_get	16	static
+../Core/Src/network.c:1510:12:ai_network_outputs_get	16	static
+../Core/Src/network.c:1521:11:ai_network_destroy	16	static
+../Core/Src/network.c:1528:9:ai_network_init	24	static
+../Core/Src/network.c:1545:8:ai_network_run	24	static
+../Core/Src/network.c:1553:8:ai_network_forward	16	static

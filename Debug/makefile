@@ -61,7 +61,7 @@ main-build: ESLAB_FINAL.elf secondary-outputs
 
 # Tool invocations
 ESLAB_FINAL.elf ESLAB_FINAL.map: $(OBJS) $(USER_OBJS) /Users/ccy/STM32CubeIDE/workspace_2.2.0/ESLAB_FINAL/STM32L475VGTX_FLASH.ld makefile objects.list $(OPTIONAL_TOOL_DEPS)
-	arm-none-eabi-gcc -o "ESLAB_FINAL.elf" @"objects.list" $(USER_OBJS) $(LIBS) -mcpu=cortex-m4 -T"/Users/ccy/STM32CubeIDE/workspace_2.2.0/ESLAB_FINAL/STM32L475VGTX_FLASH.ld" --specs=nosys.specs -Wl,-Map="ESLAB_FINAL.map" -Wl,--gc-sections -static --specs=nano.specs -mfpu=fpv4-sp-d16 -mfloat-abi=hard -mthumb -Wl,--start-group -lc -lm -Wl,--end-group
+	arm-none-eabi-gcc -o "ESLAB_FINAL.elf" @"objects.list" $(USER_OBJS) $(LIBS) -mcpu=cortex-m4 -T"/Users/ccy/STM32CubeIDE/workspace_2.2.0/ESLAB_FINAL/STM32L475VGTX_FLASH.ld" --specs=nosys.specs -Wl,-Map="ESLAB_FINAL.map" -Wl,--gc-sections -static -L../Middlewares/ST/AI/Lib --specs=nano.specs -mfpu=fpv4-sp-d16 -mfloat-abi=hard -mthumb -Wl,--start-group -lc -lm -Wl,--end-group
 	@echo 'Finished building target: $@'
 	@echo ' '
 

@@ -1,0 +1,7 @@
+../Core/Src/ble_music.c:24:13:event	13
+../Core/Src/ble_music.c:41:6:BLE_Music_Init	13
+../Core/Src/ble_music.c:55:6:BLE_Music_Beat	1
+../Core/Src/ble_music.c:56:6:BLE_Music_State	1
+../Core/Src/ble_music.c:57:13:le32	2
+../Core/Src/ble_music.c:58:6:BLE_Music_Tuner	4
+../Core/Src/ble_music.c:63:6:BLE_Music_Poll	8

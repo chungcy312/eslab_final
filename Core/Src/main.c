@@ -23,6 +23,7 @@
 /* USER CODE BEGIN Includes */
 #include "tuner.h"
 #include "voice_control.h"
+#include "ble_music.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -141,13 +142,14 @@ static void start_beat(void)
 
 static void report_status(const char *error)
 {
+    BLE_Music_State(metronome_mode, running, bpm);
     char buf[160];
     int n = snprintf(buf, sizeof(buf), "{\"type\":\"state\",\"mode\":\"%s\",\"bpm\":%u,\"running\":%s,\"error\":\"%s\"}\r\n",
         metronome_mode ? "metronome" : "tuner", bpm, running ? "true" : "false", error);
     if (n > 0 && n < (int)sizeof(buf)) HAL_UART_Transmit(&huart1, (uint8_t*)buf, n, 25);
 }
 
-static void command(char *line)
+void Music_Command(char *line)
 {
     if (!strcmp(line, "MODE TUNER")) { stop_beat(); metronome_mode = 0; }
     else if (!strcmp(line, "MODE METRONOME")) {
@@ -206,7 +208,7 @@ static void control_poll(void)
         char c = (char)rx_ring[rx_tail];
         rx_tail = (rx_tail + 1U) % sizeof(rx_ring);
         if (c == '\n') {
-            if (!discard) { line[length] = 0; command(line); }
+            if (!discard) { line[length] = 0; Music_Command(line); }
             else report_status("command too long or RX overflow");
             length = discard = 0;
         } else if (c != '\r' && !discard) {
@@ -215,6 +217,7 @@ static void control_poll(void)
     }
     if (beat_pending) {
         beat_pending = 0;
+        BLE_Music_Beat();
         const char msg[] = "{\"type\":\"beat\"}\r\n";
         HAL_UART_Transmit(&huart1, (uint8_t*)msg, sizeof(msg)-1, 25);
     }
@@ -263,6 +266,7 @@ int main(void)
   /* USER CODE BEGIN 2 */
   Tuner_Start(&hdfsdm1_filter0, &huart1);
   control_init();
+  BLE_Music_Init();
 
   /* USER CODE END 2 */
 
@@ -273,6 +277,7 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+    BLE_Music_Poll();
     control_poll();
     if (!metronome_mode) Tuner_Poll();
     else {
@@ -501,11 +506,11 @@ static void MX_SPI3_Init(void)
   hspi3.Instance = SPI3;
   hspi3.Init.Mode = SPI_MODE_MASTER;
   hspi3.Init.Direction = SPI_DIRECTION_2LINES;
-  hspi3.Init.DataSize = SPI_DATASIZE_4BIT;
+  hspi3.Init.DataSize = SPI_DATASIZE_8BIT;
   hspi3.Init.CLKPolarity = SPI_POLARITY_LOW;
   hspi3.Init.CLKPhase = SPI_PHASE_1EDGE;
   hspi3.Init.NSS = SPI_NSS_SOFT;
-  hspi3.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_2;
+  hspi3.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_16;
   hspi3.Init.FirstBit = SPI_FIRSTBIT_MSB;
   hspi3.Init.TIMode = SPI_TIMODE_DISABLE;
   hspi3.Init.CRCCalculation = SPI_CRCCALCULATION_DISABLE;

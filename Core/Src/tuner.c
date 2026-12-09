@@ -1,9 +1,11 @@
 #include "tuner.h"
+#include "ble_music.h"
 #include "tuner_pitch.h"
 
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 enum {
     DMA_HALF_SAMPLES = 256,
@@ -33,6 +35,7 @@ static bool error_reported;
 
 static void send_empty_reading(const char *status)
 {
+    BLE_Music_Tuner(!strcmp(status, "AUDIO_ERROR") ? 4 : 0, 0, 0, 0, NULL);
     char line[168];
     const int length = snprintf(line, sizeof(line),
         "{\"a4_hz\":%d,\"note\":null,\"frequency_hz\":null,\"target_hz\":null,"
@@ -49,6 +52,9 @@ static void send_reading(float frequency_hz, const TunerNote *note)
     const long cents = lroundf(note->cents * 100.0f);
     const bool in_tune = labs(cents) <= 100L * TUNER_IN_TUNE_CENTS;
     const char *status = in_tune ? "IN_TUNE" : (cents < 0 ? "FLAT" : "SHARP");
+    char note_text[8];
+    snprintf(note_text, sizeof note_text, "%s%d", note->name, note->octave);
+    BLE_Music_Tuner(in_tune ? 2 : cents < 0 ? 1 : 3, measured, target, cents, note_text);
 
     /* Integer formatting keeps UART output working with newlib-nano defaults. */
     char line[192];

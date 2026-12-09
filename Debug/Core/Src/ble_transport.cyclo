@@ -1,0 +1,7 @@
+../Core/Src/ble_transport.c:5:16:init	1
+../Core/Src/ble_transport.c:6:16:reset	1
+../Core/Src/ble_transport.c:11:16:receive	6
+../Core/Src/ble_transport.c:20:16:send	8
+../Core/Src/ble_transport.c:29:16:tick	1
+../Core/Src/ble_transport.c:30:6:hci_tl_lowlevel_init	1
+../Core/Src/ble_transport.c:31:6:ble_transport_poll	2

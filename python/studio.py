@@ -7,7 +7,6 @@ import queue
 import threading
 import time
 import tkinter as tk
-from tkinter import ttk
 
 from tuner import BAUD, Reading, find_port, parse_reading
 
@@ -16,6 +15,96 @@ CARD = '#ffffff'
 TEXT = '#18262c'
 MUTED = '#61767d'
 ACCENT = '#178b83'
+
+
+class PillButton(tk.Canvas):
+    """Draw our own controls so macOS dark appearance cannot alter their colors."""
+    def __init__(self, parent, label, command, width=82, primary=False, textvariable=None):
+        super().__init__(parent, width=width, height=38, bg=parent.cget('bg'),
+                         highlightthickness=0, bd=0, cursor='pointinghand', takefocus=True)
+        self.label, self.command, self.primary = label, command, primary
+        self.selected, self.enabled, self.hover = False, True, False
+        self.textvariable = textvariable
+        if textvariable is not None:
+            textvariable.trace_add('write', lambda *_: self.draw())
+        self.bind('<Configure>', lambda _e: self.draw())
+        self.bind('<Enter>', lambda _e: self.set_hover(True))
+        self.bind('<Leave>', lambda _e: self.set_hover(False))
+        self.bind('<Button-1>', self.activate)
+        self.bind('<Return>', self.activate)
+        self.bind('<space>', self.activate)
+        self.draw()
+
+    def set_hover(self, value):
+        self.hover = value
+        self.draw()
+
+    def activate(self, _event=None):
+        if self.enabled:
+            self.command()
+
+    def configure_state(self, enabled=True, selected=False):
+        self.enabled, self.selected = enabled, selected
+        self.configure(cursor='pointinghand' if enabled else 'arrow')
+        self.draw()
+
+    def draw(self):
+        self.delete('all')
+        w, h = max(self.winfo_width(), int(self['width'])), 38
+        active = self.primary or self.selected
+        fill = ('#12766f' if self.hover else ACCENT) if active else ('#e1efed' if self.hover else '#edf3f2')
+        color = '#ffffff' if active else TEXT
+        if not self.enabled:
+            fill, color = '#f1f3f3', '#a7b4b5'
+        radius = 12
+        self.create_polygon(1, radius, 1, 1, radius, 1, w-radius, 1, w-1, 1, w-1, radius,
+                            w-1, h-radius, w-1, h-1, w-radius, h-1, radius, h-1, 1, h-1,
+                            1, h-radius, smooth=True, fill=fill, outline='')
+        self.create_text(w/2, h/2, text=self.textvariable.get() if self.textvariable else self.label,
+                         fill=color, font=('Helvetica', 12, 'bold'))
+
+
+class TempoSlider(tk.Canvas):
+    def __init__(self, parent, on_change):
+        super().__init__(parent, height=34, bg=CARD, highlightthickness=0, bd=0, cursor='pointinghand')
+        self.value, self.on_change, self.dragging = 60, on_change, False
+        self.bind('<Configure>', lambda _e: self.draw())
+        self.bind('<Button-1>', self.drag)
+        self.bind('<B1-Motion>', self.drag)
+        self.bind('<ButtonRelease-1>', self.release)
+        self.bind('<Left>', lambda _e: self.step(-1))
+        self.bind('<Right>', lambda _e: self.step(1))
+        self.configure(takefocus=True)
+
+    def set(self, value):
+        if not self.dragging:
+            self.value = max(40, min(240, int(value)))
+            self.draw()
+
+    def drag(self, event):
+        self.dragging = True
+        self.focus_set()
+        length = max(1, self.winfo_width() - 24)
+        self.value = max(40, min(240, round(40 + 200 * (event.x - 12) / length)))
+        self.draw()
+
+    def release(self, _event):
+        if self.dragging:
+            self.dragging = False
+            self.on_change(self.value)
+
+    def step(self, delta):
+        self.value = max(40, min(240, self.value + delta))
+        self.draw()
+        self.on_change(self.value)
+
+    def draw(self):
+        self.delete('all')
+        end = max(13, self.winfo_width() - 12)
+        x = 12 + (end - 12) * (self.value - 40) / 200
+        self.create_line(12, 17, end, 17, fill='#d8e3e2', width=6, capstyle='round')
+        self.create_line(12, 17, x, 17, fill=ACCENT, width=6, capstyle='round')
+        self.create_oval(x-8, 9, x+8, 25, fill=ACCENT, outline=CARD, width=2)
 
 
 class App:
@@ -31,8 +120,6 @@ class App:
         root.geometry('720x780')
         root.minsize(520, 580)
         root.configure(bg=BG)
-        style = ttk.Style(root)
-        style.configure('Studio.TButton', font=('Helvetica', 12), padding=(10, 6))
         header = tk.Frame(root, bg=BG)
         header.pack(fill='x', padx=28, pady=(20, 8))
         tk.Label(header, text='Music Studio', font=('Helvetica', 23, 'bold'), bg=BG, fg=TEXT).pack(side='left')
@@ -40,8 +127,11 @@ class App:
         tk.Label(header, textvariable=self.connection, bg=BG, fg=ACCENT, font=('Helvetica', 11)).pack(side='right')
         bar = tk.Frame(root, bg=BG)
         bar.pack(pady=8)
+        self.mode_buttons = {}
         for title, mode in [('Tuner', 'TUNER'), ('Metronome', 'METRONOME'), ('Both', 'BOTH')]:
-            ttk.Button(bar, text=title, style='Studio.TButton', command=lambda m=mode: self.send('MODE ' + m)).pack(side='left', padx=4)
+            button = PillButton(bar, title, lambda m=mode: self.send('MODE ' + m), width=125)
+            button.pack(side='left', padx=4)
+            self.mode_buttons[mode.lower()] = button
         self.body = tk.Frame(root, bg=BG)
         self.body.pack(fill='both', expand=True, padx=28, pady=8)
         self.tuner_frame = tk.Frame(self.body, bg=CARD, padx=20, pady=14, highlightbackground='#dfe7e7', highlightthickness=1)
@@ -59,24 +149,22 @@ class App:
         top = tk.Frame(self.metro_frame, bg=CARD); top.pack(fill='x')
         tk.Label(top, text='METRONOME', font=('Helvetica', 14, 'bold'), bg=CARD, fg=ACCENT).pack(side='left')
         self.sound_text = tk.StringVar()
-        self.sound_button = ttk.Button(top, textvariable=self.sound_text, style='Studio.TButton', command=lambda: self.send('SOUND OFF' if self.sound_enabled else 'SOUND ON'))
+        self.sound_button = PillButton(top, '', lambda: self.send('SOUND OFF' if self.sound_enabled else 'SOUND ON'), width=150, textvariable=self.sound_text)
         self.sound_button.pack(side='right')
         row = tk.Frame(self.metro_frame, bg=CARD); row.pack(pady=5)
         self.tempo_text = tk.StringVar(value='60 BPM')
         tk.Label(row, textvariable=self.tempo_text, font=('Helvetica', 40, 'bold'), bg=CARD, fg=TEXT).pack(side='left')
         self.beat = tk.Canvas(row, width=30, height=30, bg=CARD, highlightthickness=0); self.beat.pack(side='left', padx=20)
         self.dot = self.beat.create_oval(4, 4, 26, 26, fill='#d5dfdf', outline='')
-        self.tempo = tk.IntVar(value=60)
-        self.scale = ttk.Scale(self.metro_frame, from_=40, to=240, orient='horizontal', variable=self.tempo)
+        self.scale = TempoSlider(self.metro_frame, lambda bpm: self.send(f'BPM {bpm}'))
         self.scale.pack(fill='x', padx=16, pady=4)
-        self.scale.bind('<ButtonRelease-1>', lambda e: self.send(f'BPM {self.tempo.get()}'))
         controls = tk.Frame(self.metro_frame, bg=CARD); controls.pack(pady=10)
         for label, amount in [('−10', -10), ('−1', -1)]:
-            ttk.Button(controls, text=label, style='Studio.TButton', command=lambda n=amount: self.adjust(n)).pack(side='left', padx=4)
+            PillButton(controls, label, lambda n=amount: self.adjust(n), width=64).pack(side='left', padx=4)
         self.start_text = tk.StringVar(value='Start')
-        ttk.Button(controls, textvariable=self.start_text, style='Studio.TButton', command=lambda: self.send('STOP' if self.running else 'START')).pack(side='left', padx=4)
+        PillButton(controls, '', lambda: self.send('STOP' if self.running else 'START'), width=104, primary=True, textvariable=self.start_text).pack(side='left', padx=6)
         for label, amount in [('+1', 1), ('+10', 10)]:
-            ttk.Button(controls, text=label, style='Studio.TButton', command=lambda n=amount: self.adjust(n)).pack(side='left', padx=4)
+            PillButton(controls, label, lambda n=amount: self.adjust(n), width=64).pack(side='left', padx=4)
         tk.Label(self.metro_frame, text='Say UP / DOWN to adjust by 10 BPM', bg=CARD, fg=MUTED, font=('Helvetica', 11)).pack()
         self.show_mode(); self.draw_reading()
         if not demo:
@@ -108,10 +196,11 @@ class App:
         self.tuner_frame.pack_forget(); self.metro_frame.pack_forget()
         if self.mode in ('tuner', 'both'): self.tuner_frame.pack(fill='both', expand=True, pady=(0, 6))
         if self.mode in ('metronome', 'both'): self.metro_frame.pack(fill='both', expand=True, pady=(6, 0))
-        self.tempo.set(self.bpm); self.tempo_text.set(f'{self.bpm} BPM')
+        self.scale.set(self.bpm); self.tempo_text.set(f'{self.bpm} BPM')
+        for name, button in self.mode_buttons.items(): button.configure_state(selected=name == self.mode)
         self.start_text.set('Stop' if self.running else 'Start')
         self.sound_text.set('Sound unavailable' if self.sound_enabled is None else ('Sound: ON' if self.sound_enabled else 'Sound: OFF'))
-        self.sound_button.configure(state='disabled' if self.sound_enabled is None else 'normal')
+        self.sound_button.configure_state(enabled=self.sound_enabled is not None)
 
     def send(self, cmd):
         if self.demo:

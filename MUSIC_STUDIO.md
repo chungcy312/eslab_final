@@ -34,8 +34,12 @@ TIM6、USART1 中斷與 D7 初始化在 `Core/Src/main.c` 的 USER CODE 區塊�
 
 ## 語音控制
 
-選擇 Metronome 模式後，板載麥克風會辨識英文 **up** 和 **down**，每次使 BPM 加一或減一，範圍 40–240。節拍器停止時也可調整。辨識事件會回傳 UART 狀態，UI 會顯示新的 BPM；改變速度會重新開始下一拍的計時。Tuner 模式不啟用語音辨識。Demo 模式沒有錄音或語音辨識。
+選擇 Metronome 模式後，板載麥克風會辨識英文 **up** 和 **down**，每次使 BPM 加 10 或減 10，範圍 40–240。節拍器停止時也可調整。辨識事件會回傳 UART 狀態，UI 會顯示新的 BPM；改變速度會重新開始下一拍的計時。Tuner 模式不啟用語音辨識。Demo 模式沒有錄音或語音辨識。
 
 沿用 [語音辨識專案](https://github.com/estherhan1/ESlab_final_speechcontrol) 的模型、特徵與判斷門檻。建議在安靜環境、距麥克風 10–30 cm 說話，每次間隔約 2 秒；蜂鳴器可能干擾辨識。切換模式後需先累積約一秒音訊。原模型只針對一位說話者微調，實際準確度需驗證。
 
 麥克風 DMA 由 tuner 與語音辨識共用，不另外啟動第二個 DMA。推論在主迴圈中執行；TIM6 及 SysTick 中斷持續控制節拍和蜂鳴器。AI 函式庫位於 `Middlewares/ST/AI/`，使用附帶的 ST 授權條款。若 CubeIDE 已開啟，先 Refresh 專案，必要時關閉並重新開啟專案以載入 `.cproject` 的 include 和 linker 設定，再 Clean 和 Build。尚未實板驗證推論速度、音訊不遺失及語音辨識率。
+
+## 蜂鳴器聲音開關
+
+節拍器有 `Sound: ON/OFF` 控制，也可以使用 UART 或 BLE 指令 `SOUND ON`、`SOUND OFF`。關閉時會立即停止 D7 蜂鳴器輸出，LED 和節拍仍運行；重新開機預設 ON。這只是開關，並非連續音量調整。原設計是低電位觸發主動式蜂鳴器，能否調整音量取決於實際蜂鳴器與驅動電路，尚需確認型號及接線。聲音／速度都可透過 BLE 和 UART 狀態同步。

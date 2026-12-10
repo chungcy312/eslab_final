@@ -23,6 +23,7 @@ class App:
         self.commands, self.events = queue.Queue(), queue.Queue()
         self.stop_event = threading.Event()
         self.mode, self.running, self.bpm = 'tuner', False, 60
+        self.sound_enabled = True if demo else None
         self.next_beat = 0
         self.last_reading = 0
         root.title('STM32 Music Studio')
@@ -59,11 +60,17 @@ class App:
         self.scale.bind('<ButtonRelease-1>', lambda e: self.send(f'BPM {self.tempo.get()}'))
         controls = tk.Frame(self.metro_frame, bg=BG)
         controls.pack(pady=18)
+        tk.Button(controls, text='− 10', command=lambda: self.adjust(-10)).pack(side='left', padx=6)
         tk.Button(controls, text='− 1', command=lambda: self.adjust(-1)).pack(side='left', padx=6)
         tk.Button(controls, text='Start', command=lambda: self.send('START')).pack(side='left', padx=6)
         tk.Button(controls, text='Stop', command=lambda: self.send('STOP')).pack(side='left', padx=6)
         tk.Button(controls, text='+ 1', command=lambda: self.adjust(1)).pack(side='left', padx=6)
-        tk.Label(self.metro_frame, text='40–240 BPM  ·  Say UP / DOWN to change by 1 BPM', bg=BG, fg=MUTED).pack(pady=8)
+        tk.Button(controls, text='+ 10', command=lambda: self.adjust(10)).pack(side='left', padx=6)
+        self.sound_text = tk.StringVar(value='Sound: ON' if demo else 'Sound unavailable')
+        self.sound_button = tk.Button(self.metro_frame, textvariable=self.sound_text,
+                                      command=lambda: self.send('SOUND OFF' if self.sound_enabled else 'SOUND ON'))
+        self.sound_button.pack()
+        tk.Label(self.metro_frame, text='40–240 BPM  ·  Say UP / DOWN to change by 10 BPM', bg=BG, fg=MUTED).pack(pady=8)
         self.show_mode()
         if demo:
             self.tuner.update(Reading(440, 'IN_TUNE', 'A4', 440.8, 440, 1200 * math.log2(440.8 / 440)), 'Demo')
@@ -82,6 +89,8 @@ class App:
         self.metro_frame.pack_forget()
         (self.tuner_frame if self.mode == 'tuner' else self.metro_frame).pack(fill='both', expand=True)
         self.status.set('Tuner' if self.mode == 'tuner' else ('Metronome · running' if self.running else 'Metronome · stopped'))
+        self.sound_text.set('Sound unavailable' if self.sound_enabled is None else ('Sound: ON' if self.sound_enabled else 'Sound: OFF'))
+        self.sound_button.configure(state='disabled' if self.sound_enabled is None else 'normal')
 
     def send(self, cmd):
         if self.demo:
@@ -96,6 +105,10 @@ class App:
                 self.next_beat = time.monotonic() + 60 / self.bpm
             elif cmd == 'STOP':
                 self.running = False
+            elif cmd == 'SOUND ON':
+                self.sound_enabled = True
+            elif cmd == 'SOUND OFF':
+                self.sound_enabled = False
             self.show_mode()
         else:
             self.commands.put(cmd)
@@ -151,6 +164,7 @@ class App:
                         obj = json.loads(value)
                         if obj.get('type') == 'state':
                             self.mode, self.running, self.bpm = obj['mode'], obj['running'], obj['bpm']
+                            self.sound_enabled = obj.get('sound') if isinstance(obj.get('sound'), bool) else None
                             self.tempo.set(self.bpm)
                             self.tempo_text.set(f'{self.bpm} BPM')
                             self.show_mode()

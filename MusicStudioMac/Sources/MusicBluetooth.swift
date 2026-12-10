@@ -16,6 +16,7 @@ final class MusicBluetooth: NSObject, ObservableObject, CBCentralManagerDelegate
     @Published var ready = false
     @Published var mode = 0
     @Published var running = false
+    @Published var soundEnabled: Bool? = nil
     @Published var bpm = 60
     @Published var beat = 0
     @Published var note = "—"
@@ -43,7 +44,7 @@ final class MusicBluetooth: NSObject, ObservableObject, CBCentralManagerDelegate
         if let p = peripheral { central.cancelPeripheralConnection(p) }
         peripheral = nil; commandCharacteristic = nil; queue.removeAll(); writing = false
         demo = true; ready = true; connection = "Demo · no STM32"
-        mode = 0; running = false; bpm = 60; note = "A4"; frequency = 440.8; target = 440; cents = 3; tunerStatus = "IN TUNE"
+        mode = 0; running = false; soundEnabled = true; bpm = 60; note = "A4"; frequency = 440.8; target = 440; cents = 3; tunerStatus = "IN TUNE"
     }
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any], rssi RSSI: NSNumber) {
         guard !demo, (advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name) == "MusicStudio" else { return }
@@ -74,7 +75,7 @@ final class MusicBluetooth: NSObject, ObservableObject, CBCentralManagerDelegate
         let b = [UInt8](value); guard b[0] == 1 else { return }
         func u32(_ i: Int) -> UInt32 { UInt32(b[i]) | UInt32(b[i+1]) << 8 | UInt32(b[i+2]) << 16 | UInt32(b[i+3]) << 24 }
         mode = Int(b[1]); running = b[2] != 0; bpm = Int(b[3]) | (Int(b[4]) << 8)
-        if mode == 1 { beat = Int(b[16]) }
+        if mode == 1 { beat = Int(b[16]); soundEnabled = (b[17] & 0x80) != 0 ? (b[17] & 1) != 0 : nil }
         frequency = Double(u32(6))/100; target = Double(u32(10))/100
         cents = Double(Int16(bitPattern: UInt16(b[14]) | (UInt16(b[15]) << 8)))/100
         note = String(bytes: b[16..<20].prefix { $0 != 0 }, encoding: .utf8) ?? "—"
@@ -96,6 +97,8 @@ final class MusicBluetooth: NSObject, ObservableObject, CBCentralManagerDelegate
             else if command == "MODE METRONOME" { mode = 1; running = false }
             else if command == "START" { running = true }
             else if command == "STOP" { running = false }
+            else if command == "SOUND ON" { soundEnabled = true }
+            else if command == "SOUND OFF" { soundEnabled = false }
             else if command.hasPrefix("BPM "), let n = Int(command.dropFirst(4)) { bpm = max(40,min(240,n)) }
             updateDemoTimer()
             return

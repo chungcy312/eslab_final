@@ -27,6 +27,9 @@ struct ContentView: View {
                     Text(music.tunerStatus).font(.headline)
                 } else {
                     Text("METRONOME").font(.headline).foregroundStyle(.teal)
+                    Button(music.soundEnabled == nil ? "Sound unavailable" : (music.soundEnabled! ? "Sound: ON" : "Sound: OFF")) {
+                        music.send(music.soundEnabled == true ? "SOUND OFF" : "SOUND ON")
+                    }.disabled(!music.ready || music.soundEnabled == nil)
                     Text("\(music.bpm)").font(.system(size: 96, weight: .bold, design: .rounded))
                     Text("BPM").foregroundStyle(.secondary)
                     Circle().fill(music.running && music.beat % 2 == 1 ? Color.teal : Color.gray.opacity(0.3)).frame(width: 24, height: 24)
@@ -35,12 +38,14 @@ struct ContentView: View {
                     }.disabled(!music.ready)
                     .onAppear { tempo = Double(music.bpm) }
                     .onChange(of: music.bpm) { tempo = Double($0) }
-                    HStack(spacing: 35) {
-                        Button("−") { music.send("BPM \(max(40,music.bpm-1))") }.font(.largeTitle)
+                    HStack(spacing: 12) {
+                        Button("−10") { music.send("BPM \(max(40, music.bpm - 10))") }
+                        Button("−1") { music.send("BPM \(max(40, music.bpm - 1))") }
                         Button(music.running ? "Stop" : "Start") { music.send(music.running ? "STOP" : "START") }.buttonStyle(.borderedProminent).tint(.teal)
-                        Button("+") { music.send("BPM \(min(240,music.bpm+1))") }.font(.largeTitle)
+                        Button("+1") { music.send("BPM \(min(240, music.bpm + 1))") }
+                        Button("+10") { music.send("BPM \(min(240, music.bpm + 10))") }
                     }.disabled(!music.ready)
-                    Text("Say UP or DOWN to adjust by 1 BPM").font(.footnote).foregroundStyle(.secondary)
+                    Text("Say UP or DOWN to adjust by 10 BPM").font(.footnote).foregroundStyle(.secondary)
                 }
                 Spacer()
             }.padding(24).navigationTitle("Music Studio")

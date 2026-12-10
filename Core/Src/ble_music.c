@@ -53,7 +53,7 @@ void BLE_Music_Init(void){
  enabled=1;advertise=1;dirty=1;
 }
 void BLE_Music_Beat(void){state[16]++;dirty=1;}
-void BLE_Music_State(unsigned mode,unsigned run,unsigned bpm){state[1]=mode;state[2]=run;state[3]=bpm;state[4]=bpm>>8;dirty=1;}
+void BLE_Music_State(unsigned mode,unsigned run,unsigned bpm,unsigned sound){state[1]=mode;state[2]=run;state[3]=bpm;state[4]=bpm>>8;state[17]=0x80U | (sound ? 1U : 0U);dirty=1;}
 static void le32(unsigned offset,uint32_t x){for(unsigned i=0;i<4;i++)state[offset+i]=x>>(8*i);}
 void BLE_Music_Tuner(unsigned status,uint32_t freq,uint32_t target,int16_t cents,const char *note){
  state[5]=status;le32(6,freq);le32(10,target);state[14]=(uint16_t)cents;state[15]=(uint16_t)cents>>8;memset(state+16,0,4);

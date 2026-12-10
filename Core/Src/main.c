@@ -89,6 +89,7 @@ static volatile unsigned rx_head, rx_tail, rx_overflow;
 static volatile unsigned beat_pending;
 static volatile uint32_t buzzer_deadline;
 static volatile unsigned buzzer_on;
+static volatile unsigned sound_enabled = 1U;
 static unsigned bpm = 60, metronome_mode, running;
 
 void USART1_IRQHandler(void)
@@ -112,9 +113,11 @@ void TIM6_DAC_IRQHandler(void)
         TIM6->SR = 0;
         if (running && metronome_mode) {
             HAL_GPIO_TogglePin(LED2_GPIO_Port, LED2_Pin);
-            HAL_GPIO_WritePin(ARD_D7_GPIO_Port, ARD_D7_Pin, GPIO_PIN_RESET);
-            buzzer_deadline = HAL_GetTick() + 80U;
-            buzzer_on = 1;
+            if (sound_enabled) {
+                HAL_GPIO_WritePin(ARD_D7_GPIO_Port, ARD_D7_Pin, GPIO_PIN_RESET);
+                buzzer_deadline = HAL_GetTick() + 80U;
+                buzzer_on = 1;
+            }
             beat_pending = 1;
         }
     }
@@ -142,10 +145,11 @@ static void start_beat(void)
 
 static void report_status(const char *error)
 {
-    BLE_Music_State(metronome_mode, running, bpm);
+    BLE_Music_State(metronome_mode, running, bpm, sound_enabled);
     char buf[160];
-    int n = snprintf(buf, sizeof(buf), "{\"type\":\"state\",\"mode\":\"%s\",\"bpm\":%u,\"running\":%s,\"error\":\"%s\"}\r\n",
-        metronome_mode ? "metronome" : "tuner", bpm, running ? "true" : "false", error);
+    int n = snprintf(buf, sizeof(buf), "{\"type\":\"state\",\"mode\":\"%s\",\"bpm\":%u,\"running\":%s,\"sound\":%s,\"error\":\"%s\"}\r\n",
+        metronome_mode ? "metronome" : "tuner", bpm, running ? "true" : "false",
+        sound_enabled ? "true" : "false", error);
     if (n > 0 && n < (int)sizeof(buf)) HAL_UART_Transmit(&huart1, (uint8_t*)buf, n, 25);
 }
 
@@ -158,6 +162,15 @@ void Music_Command(char *line)
     }
     else if (!strcmp(line, "START") && metronome_mode) start_beat();
     else if (!strcmp(line, "STOP")) stop_beat();
+    else if (!strcmp(line, "SOUND ON")) { sound_enabled = 1U; }
+    else if (!strcmp(line, "SOUND OFF")) {
+        uint32_t mask = __get_PRIMASK();
+        __disable_irq();
+        sound_enabled = 0U;
+        buzzer_on = 0U;
+        HAL_GPIO_WritePin(ARD_D7_GPIO_Port, ARD_D7_Pin, GPIO_PIN_SET);
+        __set_PRIMASK(mask);
+    }
     else if (!strncmp(line, "BPM ", 4)) {
         char *end;
         long value = strtol(line + 4, &end, 10);
@@ -283,8 +296,8 @@ int main(void)
     else {
         int voice = Voice_Poll();
         if (voice) {
-            if (voice > 0 && bpm < 240U) ++bpm;
-            if (voice < 0 && bpm > 40U) --bpm;
+            if (voice > 0) bpm = (bpm > 230U) ? 240U : bpm + 10U;
+            if (voice < 0) bpm = (bpm < 50U) ? 40U : bpm - 10U;
             if (running) start_beat();
             report_status("");
         }

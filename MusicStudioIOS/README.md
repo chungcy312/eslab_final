@@ -24,7 +24,8 @@ A physical iPhone is required to test CoreBluetooth and real STM32 interaction. 
 - Service: `71A70000-3C31-4E37-A634-3BEED64D2CA1`
 - Command (write with response): `71A70001-3C31-4E37-A634-3BEED64D2CA1`
 - State (read and notify): `71A70002-3C31-4E37-A634-3BEED64D2CA1`
-- Commands are ASCII, up to 20 bytes, without a newline: `MODE TUNER`, `MODE METRONOME`, `BPM 120`, `START`, `STOP`, `SOUND ON`, `SOUND OFF`, `STATUS`. GATT write completion confirms receipt by the BLE stack, while the state notification reports the board's applied state.
-- State is 20 bytes: version (1), mode (0 tuner, 1 metronome), running (0/1), BPM (uint16 little-endian), tuner status (0 no signal, 1 flat, 2 in tune, 3 sharp, 4 audio error), frequency ×100 (uint32 LE), target ×100 (uint32 LE), cents ×100 (int16 LE), four ASCII note bytes. In metronome mode the first note byte is a wrapping beat counter; byte 17 is 0x80 | soundEnabled (0x80 = off, 0x81 = on). The high bit distinguishes firmware supporting sound switching.
+- Commands are ASCII, up to 20 bytes, without a newline: `MODE TUNER`, `MODE METRONOME`, `MODE BOTH`, `BPM 120`, `START`, `STOP`, `SOUND ON`, `SOUND OFF`, `STATUS`. GATT write completion confirms receipt by the BLE stack, while the state notification reports the board's applied state.
+- State version 2 is 20 bytes: version (2), mode (0 tuner, 1 metronome, 2 both), flags (bit 0 running, bit 1 sound enabled, bit 3 beat parity), BPM (uint16 little-endian), tuner status (0 no signal, 1 flat, 2 in tune, 3 sharp, 4 audio error), frequency ×100 (uint32 LE), target ×100 (uint32 LE), cents ×100 (int16 LE), and four ASCII note bytes. The updated apps also parse version 1; older apps need updating for version 2.
+- Both mode shares the board microphone between the tuner and speech recognition. Sound from the buzzer can affect pitch and keyword detection; performance still requires on-device testing.
 
 The current prototype allows a nearby BLE client to connect and issue commands without application-level authentication. Use it in a controlled test environment until pairing and access control are implemented.

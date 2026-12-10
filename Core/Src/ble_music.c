@@ -17,7 +17,7 @@ static const uint8_t command_uuid[16]={0xa1,0x2c,0x4d,0xd6,0xee,0x3b,0x34,0xa6,0
 static const uint8_t state_uuid[16]={0xa1,0x2c,0x4d,0xd6,0xee,0x3b,0x34,0xa6,0x37,0x4e,0x31,0x3c,0x02,0x00,0xa7,0x71};
 static uint16_t service,command_char,state_char;
 static uint8_t enabled,connected,advertise,dirty,hw_new;
-static uint8_t state[20]={1,0,0,60,0};
+static uint8_t state[20]={2,0,2,60,0};
 static char commands[8][21];
 static unsigned command_head, command_tail;
 static unsigned failures;
@@ -52,8 +52,8 @@ void BLE_Music_Init(void){
  if(aci_gatt_add_char(service,UUID_TYPE_128,state_uuid,20,CHAR_PROP_READ|CHAR_PROP_NOTIFY,ATTR_PERMISSION_NONE,0,16,0,&state_char))return;
  enabled=1;advertise=1;dirty=1;
 }
-void BLE_Music_Beat(void){state[16]++;dirty=1;}
-void BLE_Music_State(unsigned mode,unsigned run,unsigned bpm,unsigned sound){state[1]=mode;state[2]=run;state[3]=bpm;state[4]=bpm>>8;state[17]=0x80U | (sound ? 1U : 0U);dirty=1;}
+void BLE_Music_Beat(void){state[2] ^= 8U;dirty=1;}
+void BLE_Music_State(unsigned mode,unsigned run,unsigned bpm,unsigned sound){state[1]=mode;state[2]=(state[2] & 8U) | (run ? 1U : 0U) | (sound ? 2U : 0U);state[3]=bpm;state[4]=bpm>>8;dirty=1;}
 static void le32(unsigned offset,uint32_t x){for(unsigned i=0;i<4;i++)state[offset+i]=x>>(8*i);}
 void BLE_Music_Tuner(unsigned status,uint32_t freq,uint32_t target,int16_t cents,const char *note){
  state[5]=status;le32(6,freq);le32(10,target);state[14]=(uint16_t)cents;state[15]=(uint16_t)cents>>8;memset(state+16,0,4);

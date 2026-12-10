@@ -90,7 +90,8 @@ static volatile unsigned beat_pending;
 static volatile uint32_t buzzer_deadline;
 static volatile unsigned buzzer_on;
 static volatile unsigned sound_enabled = 1U;
-static unsigned bpm = 60, metronome_mode, running;
+static unsigned bpm = 60;
+static volatile unsigned metronome_mode, running;
 
 void USART1_IRQHandler(void)
 {
@@ -148,7 +149,7 @@ static void report_status(const char *error)
     BLE_Music_State(metronome_mode, running, bpm, sound_enabled);
     char buf[160];
     int n = snprintf(buf, sizeof(buf), "{\"type\":\"state\",\"mode\":\"%s\",\"bpm\":%u,\"running\":%s,\"sound\":%s,\"error\":\"%s\"}\r\n",
-        metronome_mode ? "metronome" : "tuner", bpm, running ? "true" : "false",
+        metronome_mode == 2U ? "both" : (metronome_mode ? "metronome" : "tuner"), bpm, running ? "true" : "false",
         sound_enabled ? "true" : "false", error);
     if (n > 0 && n < (int)sizeof(buf)) HAL_UART_Transmit(&huart1, (uint8_t*)buf, n, 25);
 }
@@ -156,9 +157,10 @@ static void report_status(const char *error)
 void Music_Command(char *line)
 {
     if (!strcmp(line, "MODE TUNER")) { stop_beat(); metronome_mode = 0; }
-    else if (!strcmp(line, "MODE METRONOME")) {
-        stop_beat(); metronome_mode = 1;
-        if (!Voice_Start()) { report_status("voice init failed"); return; }
+    else if (!strcmp(line, "MODE METRONOME") || !strcmp(line, "MODE BOTH")) {
+        unsigned new_mode = !strcmp(line, "MODE BOTH") ? 2U : 1U;
+        if (!metronome_mode && !Voice_Start()) { report_status("voice init failed"); return; }
+        metronome_mode = new_mode;
     }
     else if (!strcmp(line, "START") && metronome_mode) start_beat();
     else if (!strcmp(line, "STOP")) stop_beat();
@@ -292,8 +294,7 @@ int main(void)
     /* USER CODE BEGIN 3 */
     BLE_Music_Poll();
     control_poll();
-    if (!metronome_mode) Tuner_Poll();
-    else {
+    if (metronome_mode) {
         int voice = Voice_Poll();
         if (voice) {
             if (voice > 0) bpm = (bpm > 230U) ? 240U : bpm + 10U;
@@ -302,6 +303,7 @@ int main(void)
             report_status("");
         }
     }
+    if (metronome_mode != 1U) Tuner_Poll();
   }
   /* USER CODE END 3 */
 }

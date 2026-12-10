@@ -72,10 +72,15 @@ final class MusicBluetooth: NSObject, ObservableObject, CBCentralManagerDelegate
     }
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
         guard characteristic.uuid == stateID, error == nil, let value = characteristic.value, value.count == 20 else { return }
-        let b = [UInt8](value); guard b[0] == 1 else { return }
+        let b = [UInt8](value); guard b[0] == 1 || b[0] == 2 else { return }
         func u32(_ i: Int) -> UInt32 { UInt32(b[i]) | UInt32(b[i+1]) << 8 | UInt32(b[i+2]) << 16 | UInt32(b[i+3]) << 24 }
-        mode = Int(b[1]); running = b[2] != 0; bpm = Int(b[3]) | (Int(b[4]) << 8)
-        if mode == 1 { beat = Int(b[16]); soundEnabled = (b[17] & 0x80) != 0 ? (b[17] & 1) != 0 : nil }
+        mode = Int(b[1]); bpm = Int(b[3]) | (Int(b[4]) << 8)
+        if b[0] == 2 {
+            running = (b[2] & 1) != 0; soundEnabled = (b[2] & 2) != 0; beat = Int((b[2] >> 3) & 1)
+        } else {
+            running = b[2] != 0
+            if mode == 1 { beat = Int(b[16]); soundEnabled = (b[17] & 0x80) != 0 ? (b[17] & 1) != 0 : nil }
+        }
         frequency = Double(u32(6))/100; target = Double(u32(10))/100
         cents = Double(Int16(bitPattern: UInt16(b[14]) | (UInt16(b[15]) << 8)))/100
         note = String(bytes: b[16..<20].prefix { $0 != 0 }, encoding: .utf8) ?? "—"
@@ -85,7 +90,7 @@ final class MusicBluetooth: NSObject, ObservableObject, CBCentralManagerDelegate
     private func updateDemoTimer() {
         demoTimer?.invalidate()
         demoTimer = nil
-        guard demo && mode == 1 && running else { return }
+        guard demo && mode != 0 && running else { return }
         demoTimer = Timer.scheduledTimer(withTimeInterval: 60.0 / Double(bpm), repeats: true) { [weak self] _ in
             self?.beat = ((self?.beat ?? 0) + 1) % 256
         }
@@ -94,7 +99,8 @@ final class MusicBluetooth: NSObject, ObservableObject, CBCentralManagerDelegate
         guard ready else { return }
         if demo {
             if command == "MODE TUNER" { mode = 0; running = false }
-            else if command == "MODE METRONOME" { mode = 1; running = false }
+            else if command == "MODE METRONOME" { if mode == 0 { running = false }; mode = 1 }
+            else if command == "MODE BOTH" { if mode == 0 { running = false }; mode = 2 }
             else if command == "START" { running = true }
             else if command == "STOP" { running = false }
             else if command == "SOUND ON" { soundEnabled = true }

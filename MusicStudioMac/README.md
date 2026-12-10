@@ -6,7 +6,7 @@
 open "$(pwd)/MusicStudioMac/build/Music Studio BLE.app"
 ```
 
-使用示範：按「無板示範」，再選 Tuner 或 Metronome。模擬模式不會錄音、辨識語音或發聲。
+使用示範：按「無板示範」，再選 Tuner、Metronome 或 Both。模擬模式不會錄音、辨識語音或發聲。
 
 連接開發板：在 STM32CubeIDE 對 ESLAB_FINAL Refresh、Clean、Build，燒錄含 BLE 的韌體，讓板子供電並開啟 Mac 藍牙。App 會搜尋 `MusicStudio`，或按「重新掃描」。連線後模式、BPM 與 Start/Stop 透過 BLE 傳送；板上語音 UP / DOWN 的 BPM 更新會透過 BLE 回到 App。調音器資料來自 STM32 麥克風。BLE 與原 UART UI 使用同一個板上狀態，無需開啟電腦 UART UI。STM32 節拍器仍須外接主動式低電位蜂鳴器；App 暫不播放節拍聲。
 

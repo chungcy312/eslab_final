@@ -23,6 +23,7 @@
 /* USER CODE BEGIN Includes */
 #include "tuner.h"
 #include "voice_control.h"
+#include "rhythm_session.h"
 #include "ble_music.h"
 #include <stdio.h>
 #include <string.h>
@@ -114,9 +115,10 @@ void TIM6_DAC_IRQHandler(void)
         TIM6->SR = 0;
         if (running && metronome_mode) {
             HAL_GPIO_TogglePin(LED2_GPIO_Port, LED2_Pin);
+            if (metronome_mode == 3U) Rhythm_OnBeat(HAL_GetTick());
             if (sound_enabled) {
                 HAL_GPIO_WritePin(ARD_D7_GPIO_Port, ARD_D7_Pin, GPIO_PIN_RESET);
-                buzzer_deadline = HAL_GetTick() + 80U;
+                buzzer_deadline = HAL_GetTick() + (metronome_mode == 3U ? 20U : 80U);
                 buzzer_on = 1;
             }
             beat_pending = 1;
@@ -147,23 +149,55 @@ static void start_beat(void)
 static void report_status(const char *error)
 {
     BLE_Music_State(metronome_mode, running, bpm, sound_enabled);
+    if (metronome_mode == 3U) { RhythmStatus st; Rhythm_GetStatus(&st); BLE_Music_Training(&st); }
     char buf[160];
     int n = snprintf(buf, sizeof(buf), "{\"type\":\"state\",\"mode\":\"%s\",\"bpm\":%u,\"running\":%s,\"sound\":%s,\"error\":\"%s\"}\r\n",
-        metronome_mode == 2U ? "both" : (metronome_mode ? "metronome" : "tuner"), bpm, running ? "true" : "false",
+        metronome_mode == 3U ? "training" : (metronome_mode == 2U ? "both" : (metronome_mode ? "metronome" : "tuner")), bpm, running ? "true" : "false",
         sound_enabled ? "true" : "false", error);
     if (n > 0 && n < (int)sizeof(buf)) HAL_UART_Transmit(&huart1, (uint8_t*)buf, n, 25);
 }
 
 void Music_Command(char *line)
 {
-    if (!strcmp(line, "MODE TUNER")) { stop_beat(); metronome_mode = 0; }
+    if (!strcmp(line, "MODE TUNER")) { stop_beat(); Rhythm_Stop(); metronome_mode = 0; }
     else if (!strcmp(line, "MODE METRONOME") || !strcmp(line, "MODE BOTH")) {
         unsigned new_mode = !strcmp(line, "MODE BOTH") ? 2U : 1U;
-        if (!metronome_mode && !Voice_Start()) { report_status("voice init failed"); return; }
+        if (metronome_mode == 3U) { stop_beat(); Rhythm_Stop(); }
+        if ((metronome_mode == 0U || metronome_mode == 3U) && !Voice_Start()) { report_status("voice init failed"); return; }
         metronome_mode = new_mode;
     }
-    else if (!strcmp(line, "START") && metronome_mode) start_beat();
-    else if (!strcmp(line, "STOP")) stop_beat();
+    else if (!strcmp(line, "MODE TRAINING")) { stop_beat(); Rhythm_Stop(); metronome_mode = 3U; }
+    else if (!strcmp(line, "TRAIN") || !strcmp(line, "TRAIN 3") ||
+             !strcmp(line, "TRAIN 14") || !strcmp(line, "TRAIN 12")) {
+        Rhythm pattern = !strcmp(line, "TRAIN 3") ? TRIPLET :
+                         !strcmp(line, "TRAIN 14") ? HORSE14 :
+                         !strcmp(line, "TRAIN 12") ? HORSE12 : OFFBEAT;
+        if (!Tuner_AudioHealthy()) { report_status("audio unavailable"); return; }
+        stop_beat(); Rhythm_Start(pattern, bpm); metronome_mode = 3U; start_beat();
+    }
+    else if (!strcmp(line, "MIC")) {
+        if (!Tuner_AudioHealthy()) { report_status("audio unavailable"); return; }
+        stop_beat(); Rhythm_Monitor(); metronome_mode = 3U;
+    }
+    else if (!strncmp(line, "THRESH ", 7)) {
+        char *end; long value = strtol(line + 7, &end, 10);
+        if (end == line + 7 || *end || value < 10 || value > 30000) { report_status("invalid threshold"); return; }
+        Rhythm_SetThreshold((unsigned)value);
+    }
+    else if (!strcmp(line, "START") && (metronome_mode == 1U || metronome_mode == 2U)) start_beat();
+    else if (!strcmp(line, "STOP") || !strcmp(line, "PAUSE")) {
+        stop_beat();
+        if (metronome_mode == 3U) {
+            Rhythm_Stop();
+            RhythmSummary summary; Rhythm_GetSummary(&summary); BLE_Music_TrainingSummary(&summary);
+            char result[224];
+            int n = snprintf(result, sizeof result,
+                "{\"type\":\"training_summary\",\"perfect\":%u,\"great\":%u,\"good\":%u,\"miss\":%u,\"hits\":%u,\"mean_tenths\":%d,\"mean_abs_tenths\":%u,\"sd_tenths\":%u}\r\n",
+                summary.counts[0], summary.counts[1], summary.counts[2], summary.counts[3], summary.hits,
+                summary.mean_tenths, summary.mean_abs_tenths, summary.sd_tenths);
+            if (n > 0 && n < (int)sizeof result) HAL_UART_Transmit(&huart1, (uint8_t*)result, (uint16_t)n, 25);
+        }
+    }
     else if (!strcmp(line, "SOUND ON")) { sound_enabled = 1U; }
     else if (!strcmp(line, "SOUND OFF")) {
         uint32_t mask = __get_PRIMASK();
@@ -177,6 +211,7 @@ void Music_Command(char *line)
         char *end;
         long value = strtol(line + 4, &end, 10);
         if (end == line + 4 || *end || value < 40 || value > 240) { report_status("invalid BPM"); return; }
+        if (metronome_mode == 3U && running) { report_status("stop training before changing BPM"); return; }
         bpm = (unsigned)value;
         if (running) start_beat();
     } else if (strcmp(line, "STATUS")) { report_status("invalid command"); return; }
@@ -294,7 +329,7 @@ int main(void)
     /* USER CODE BEGIN 3 */
     BLE_Music_Poll();
     control_poll();
-    if (metronome_mode) {
+    if (metronome_mode == 1U || metronome_mode == 2U) {
         int voice = Voice_Poll();
         if (voice) {
             if (voice > 0) bpm = (bpm > 230U) ? 240U : bpm + 10U;
@@ -303,7 +338,23 @@ int main(void)
             report_status("");
         }
     }
-    if (metronome_mode != 1U) Tuner_Poll();
+    if (metronome_mode == 0U || metronome_mode == 2U) Tuner_Poll();
+    if (metronome_mode == 3U) {
+        static uint32_t last_training_report;
+        static unsigned audio_fault_reported;
+        uint32_t now = HAL_GetTick();
+        if (!Tuner_AudioHealthy()) {
+            if (!audio_fault_reported) { stop_beat(); Rhythm_Stop(); report_status("audio unavailable"); audio_fault_reported = 1; }
+        } else audio_fault_reported = 0;
+        if ((uint32_t)(now - last_training_report) >= 200U) {
+            RhythmStatus st; char message[256];
+            last_training_report = now; Rhythm_GetStatus(&st); BLE_Music_Training(&st);
+            int n = snprintf(message, sizeof message,
+                "{\"type\":\"training\",\"pattern\":%u,\"ready\":%u,\"active\":%u,\"rating\":%u,\"error_ms\":%d,\"score_tenths\":%u,\"combo\":%u,\"max_combo\":%u,\"total\":%u,\"threshold\":%u,\"peak\":%u,\"estimated_bpm\":%u,\"has_result\":%u}\r\n",
+                st.pattern,st.ready,st.active,st.rating,st.error_ms,st.score_tenths,st.combo,st.max_combo,st.total,st.threshold,st.peak,st.estimated_bpm,st.has_result);
+            if (n > 0 && n < (int)sizeof message) HAL_UART_Transmit(&huart1,(uint8_t*)message,(uint16_t)n,25);
+        }
+    }
   }
   /* USER CODE END 3 */
 }

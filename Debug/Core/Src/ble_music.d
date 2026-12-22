@@ -35,7 +35,8 @@ Core/Src/ble_music.o: ../Core/Src/ble_music.c ../Core/Inc/main.h \
  ../Drivers/STM32L4xx_HAL_Driver/Inc/stm32l4xx_hal_spi_ex.h \
  ../Drivers/STM32L4xx_HAL_Driver/Inc/stm32l4xx_hal_uart.h \
  ../Drivers/STM32L4xx_HAL_Driver/Inc/stm32l4xx_hal_uart_ex.h \
- ../Core/Inc/ble_music.h ../Core/Inc/ble/hci.h \
+ ../Core/Inc/ble_music.h ../Core/Inc/rhythm_session.h \
+ ../Core/Inc/training.h ../Core/Inc/ble/hci.h \
  ../Core/Inc/ble/bluenrg_types.h ../Core/Inc/ble/hci_const.h \
  ../Core/Inc/ble/link_layer.h ../Core/Inc/ble/bluenrg_def.h \
  ../Core/Inc/ble/hci_tl.h ../Core/Inc/ble/hci_tl_interface.h \
@@ -84,6 +85,8 @@ Core/Src/ble_music.o: ../Core/Src/ble_music.c ../Core/Inc/main.h \
 ../Drivers/STM32L4xx_HAL_Driver/Inc/stm32l4xx_hal_uart.h:
 ../Drivers/STM32L4xx_HAL_Driver/Inc/stm32l4xx_hal_uart_ex.h:
 ../Core/Inc/ble_music.h:
+../Core/Inc/rhythm_session.h:
+../Core/Inc/training.h:
 ../Core/Inc/ble/hci.h:
 ../Core/Inc/ble/bluenrg_types.h:
 ../Core/Inc/ble/hci_const.h:

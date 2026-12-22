@@ -17,10 +17,11 @@ static const uint8_t command_uuid[16]={0xa1,0x2c,0x4d,0xd6,0xee,0x3b,0x34,0xa6,0
 static const uint8_t state_uuid[16]={0xa1,0x2c,0x4d,0xd6,0xee,0x3b,0x34,0xa6,0x37,0x4e,0x31,0x3c,0x02,0x00,0xa7,0x71};
 static uint16_t service,command_char,state_char;
 static uint8_t enabled,connected,advertise,dirty,hw_new;
-static uint8_t state[20]={2,0,2,60,0};
+static uint8_t state[20]={3,0,2,60,0};
 static char commands[8][21];
 static unsigned command_head, command_tail;
 static unsigned failures;
+static uint8_t summary_packet[20], summary_pending;
 static void event(void *p) {
  hci_uart_pckt *packet=p; if(packet->type!=HCI_EVENT_PKT)return;
  hci_event_pckt *h=(void*)packet->data;
@@ -53,17 +54,40 @@ void BLE_Music_Init(void){
  enabled=1;advertise=1;dirty=1;
 }
 void BLE_Music_Beat(void){state[2] ^= 8U;dirty=1;}
-void BLE_Music_State(unsigned mode,unsigned run,unsigned bpm,unsigned sound){state[1]=mode;state[2]=(state[2] & 8U) | (run ? 1U : 0U) | (sound ? 2U : 0U);state[3]=bpm;state[4]=bpm>>8;dirty=1;}
+void BLE_Music_State(unsigned mode,unsigned run,unsigned bpm,unsigned sound){if(mode!=3U)summary_pending=0;state[1]=mode;state[2]=(state[2] & 8U) | (run ? 1U : 0U) | (sound ? 2U : 0U);state[3]=bpm;state[4]=bpm>>8;dirty=1;}
 static void le32(unsigned offset,uint32_t x){for(unsigned i=0;i<4;i++)state[offset+i]=x>>(8*i);}
 void BLE_Music_Tuner(unsigned status,uint32_t freq,uint32_t target,int16_t cents,const char *note){
  state[5]=status;le32(6,freq);le32(10,target);state[14]=(uint16_t)cents;state[15]=(uint16_t)cents>>8;memset(state+16,0,4);
  if(note)for(unsigned i=0;i<4 && note[i];i++)state[16+i]=note[i];
  dirty=1;
 }
+static void le16(unsigned offset, uint16_t value) { state[offset] = (uint8_t)value; state[offset+1] = (uint8_t)(value >> 8); }
+void BLE_Music_Training(const RhythmStatus *s) {
+ state[5]=s->pattern; state[6]=(s->ready & 0x7fU) | (s->active ? 0x80U : 0U); state[7]=(s->has_result ? (uint8_t)(s->rating + 1U) : 0U);
+ le16(8,(uint16_t)s->error_ms); le16(10,s->score_tenths); le16(12,s->combo);
+ le16(14,s->total); le16(16,s->threshold);
+ /* During monitor mode the last two bytes carry peak; elsewhere they carry active and flags. */
+ if (s->pattern == 4U) { le16(8,s->estimated_bpm); le16(18,s->peak); }
+ else le16(18,s->max_combo);
+ dirty=1;
+}
+void BLE_Music_TrainingSummary(const RhythmSummary *s) {
+ memcpy(summary_packet,state,sizeof summary_packet);
+ summary_packet[2] &= (uint8_t)~1U;
+ summary_packet[5] = 0x80U;
+ for (unsigned i=0; i<4; ++i) { summary_packet[6+i*2]=(uint8_t)s->counts[i]; summary_packet[7+i*2]=(uint8_t)(s->counts[i]>>8); }
+ summary_packet[14]=(uint8_t)s->mean_tenths; summary_packet[15]=(uint8_t)((uint16_t)s->mean_tenths>>8);
+ summary_packet[16]=(uint8_t)s->mean_abs_tenths; summary_packet[17]=(uint8_t)(s->mean_abs_tenths>>8);
+ summary_packet[18]=(uint8_t)s->sd_tenths; summary_packet[19]=(uint8_t)(s->sd_tenths>>8);
+ summary_pending=1;
+}
 void BLE_Music_Poll(void){
  if(!enabled)return;
  ble_transport_poll(); hci_user_evt_proc();
  if(command_tail!=command_head){char cmd[21];memcpy(cmd,commands[command_tail],sizeof cmd);command_tail=(command_tail+1U)%8U;Music_Command(cmd);}
  if(advertise){const char local[]={AD_TYPE_COMPLETE_LOCAL_NAME,'M','u','s','i','c','S','t','u','d','i','o'};if(!aci_gap_set_discoverable(ADV_IND,160,240,STATIC_RANDOM_ADDR,NO_WHITE_LIST_USE,sizeof local,local,0,NULL,0,0))advertise=0;}
- if(dirty){if(!aci_gatt_update_char_value(service,state_char,0,sizeof state,state)){dirty=0;failures=0;} else if(++failures>=3)enabled=0;}
+ if(summary_pending) {
+  if(!aci_gatt_update_char_value(service,state_char,0,sizeof summary_packet,summary_packet)){summary_pending=0;dirty=1;failures=0;}
+  else if(++failures>=3)enabled=0;
+ } else if(dirty){if(!aci_gatt_update_char_value(service,state_char,0,sizeof state,state)){dirty=0;failures=0;} else if(++failures>=3)enabled=0;}
 }

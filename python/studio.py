@@ -9,6 +9,7 @@ import time
 import tkinter as tk
 
 from tuner import BAUD, Reading, find_port, parse_reading
+from rhythm_display import PATTERNS, phase
 
 BG = '#f4f5f6'
 CARD = '#ffffff'
@@ -114,7 +115,14 @@ class App:
         self.stop_event = threading.Event()
         self.mode, self.running, self.bpm = 'tuner', False, 60
         self.sound_enabled = True if demo else None
+        self.training_threshold = 800
+        self.training_pattern = 0
+        self.training_ready = 0
+        self.training_active = False
+        self.training_result = None
+        self.training_summary = ''
         self.next_beat = self.last_reading = 0
+        self.last_training_beat = None
         self.reading = Reading(440, 'IN_TUNE', 'A4', 440.8, 440, 3.0) if demo else None
         root.title('Music Studio · UART')
         root.geometry('720x780')
@@ -128,8 +136,8 @@ class App:
         bar = tk.Frame(root, bg=BG)
         bar.pack(pady=8)
         self.mode_buttons = {}
-        for title, mode in [('Tuner', 'TUNER'), ('Metronome', 'METRONOME'), ('Both', 'BOTH')]:
-            button = PillButton(bar, title, lambda m=mode: self.send('MODE ' + m), width=125)
+        for title, mode in [('Tuner', 'TUNER'), ('Metronome', 'METRONOME'), ('Both', 'BOTH'), ('Training', 'TRAINING')]:
+            button = PillButton(bar, title, lambda m=mode: self.send('MODE ' + m), width=108)
             button.pack(side='left', padx=4)
             self.mode_buttons[mode.lower()] = button
         self.body = tk.Frame(root, bg=BG)
@@ -166,11 +174,79 @@ class App:
         for label, amount in [('+1', 1), ('+10', 10)]:
             PillButton(controls, label, lambda n=amount: self.adjust(n), width=64).pack(side='left', padx=4)
         tk.Label(self.metro_frame, text='Say UP / DOWN to adjust by 10 BPM', bg=CARD, fg=MUTED, font=('Helvetica', 11)).pack()
+        self.training_frame = tk.Frame(self.body, bg=CARD, padx=20, pady=14, highlightbackground='#dfe7e7', highlightthickness=1)
+        training_header = tk.Frame(self.training_frame, bg=CARD); training_header.pack(fill='x', pady=8)
+        tk.Label(training_header, text='RHYTHM TRAINING', font=('Helvetica', 16, 'bold'), bg=CARD, fg=ACCENT).pack(side='left')
+        self.training_sound_button = PillButton(training_header, '', lambda: self.send('SOUND OFF' if self.sound_enabled else 'SOUND ON'), width=150, textvariable=self.sound_text)
+        self.training_sound_button.pack(side='right')
+        self.training_tempo_text = tk.StringVar(value='60 BPM')
+        tk.Label(self.training_frame, textvariable=self.training_tempo_text, font=('Helvetica', 32, 'bold'), bg=CARD, fg=TEXT).pack(pady=6)
+        tempo_buttons = tk.Frame(self.training_frame, bg=CARD); tempo_buttons.pack(pady=4)
+        self.training_tempo_buttons = []
+        for label, amount in [('−10', -10), ('−1', -1), ('+1', 1), ('+10', 10)]:
+            button = PillButton(tempo_buttons, label, lambda n=amount: self.adjust(n), width=64)
+            button.pack(side='left', padx=4); self.training_tempo_buttons.append(button)
+        self.rhythm_guide_visible = True
+        self.rhythm_toggle_text = tk.StringVar(value='節拍引導：開')
+        PillButton(self.training_frame, '', self.toggle_rhythm_guide, width=150,
+                   textvariable=self.rhythm_toggle_text).pack(pady=(8, 0))
+        guide_slot = tk.Frame(self.training_frame, bg=CARD); guide_slot.pack(fill='x')
+        self.rhythm_guide_frame = tk.Frame(guide_slot, bg=CARD); self.rhythm_guide_frame.pack(fill='x')
+        self.rhythm_label = tk.StringVar(value=PATTERNS[0][0])
+        tk.Label(self.rhythm_guide_frame, textvariable=self.rhythm_label, bg=CARD, fg=MUTED, font=('Helvetica', 11)).pack(pady=(8, 0))
+        self.rhythm_canvas = tk.Canvas(self.rhythm_guide_frame, height=60, bg=CARD, highlightthickness=0)
+        self.rhythm_canvas.pack(fill='x', padx=12)
+        self.rhythm_canvas.bind('<Configure>', lambda _event: self.draw_rhythm())
+        tk.Label(self.rhythm_guide_frame, text='青綠點為拍手目標 · 畫面可能稍有延遲', bg=CARD, fg=MUTED, font=('Helvetica', 10)).pack()
+        tk.Label(self.training_frame, text='選擇節奏開始，先安靜聽四拍預備', bg=CARD, fg=MUTED, font=('Helvetica', 12)).pack(pady=(12,4))
+        exercises = tk.Frame(self.training_frame, bg=CARD); exercises.pack()
+        for label, command in [('Offbeat', 'TRAIN'), ('Triplet', 'TRAIN 3'), ('Horse 1–4', 'TRAIN 14'), ('Horse 1–2', 'TRAIN 12')]:
+            PillButton(exercises, label, lambda c=command: self.send(c), width=100).pack(side='left', padx=3)
+        training_controls = tk.Frame(self.training_frame, bg=CARD); training_controls.pack(pady=10)
+        PillButton(training_controls, '麥克風測試', lambda: self.send('MIC'), width=110).pack(side='left', padx=3)
+        PillButton(training_controls, '停止', lambda: self.send('STOP'), width=70, primary=True).pack(side='left', padx=3)
+        PillButton(training_controls, '−', lambda: self.send(f'THRESH {max(10, self.training_threshold - 100)}'), width=48).pack(side='left', padx=3)
+        self.threshold_text = tk.StringVar(value='門檻 800')
+        tk.Label(training_controls, textvariable=self.threshold_text, bg=CARD, fg=TEXT, font=('Helvetica', 12)).pack(side='left', padx=4)
+        PillButton(training_controls, '+', lambda: self.send(f'THRESH {min(30000, self.training_threshold + 100)}'), width=48).pack(side='left', padx=3)
+        self.training_text = tk.StringVar(value='預備 0 / 4')
+        tk.Label(self.training_frame, textvariable=self.training_text, font=('Helvetica', 16, 'bold'), bg=CARD, fg=ACCENT, justify='center').pack(pady=15)
+        tk.Label(self.training_frame, text='訓練使用板載麥克風，調音與語音辨識會暫停', bg=CARD, fg=MUTED, font=('Helvetica', 11)).pack()
         self.show_mode(); self.draw_reading()
         if not demo:
             threading.Thread(target=self.serial_worker, daemon=True).start()
         root.protocol('WM_DELETE_WINDOW', self.close)
         self.poll()
+
+    def toggle_rhythm_guide(self):
+        self.rhythm_guide_visible = not self.rhythm_guide_visible
+        self.rhythm_toggle_text.set('節拍引導：開' if self.rhythm_guide_visible else '節拍引導：關')
+        if self.rhythm_guide_visible:
+            self.rhythm_guide_frame.pack(fill='x')
+            self.draw_rhythm()
+        else:
+            self.rhythm_guide_frame.pack_forget()
+
+    def draw_rhythm(self):
+        canvas = self.rhythm_canvas
+        canvas.delete('all')
+        if self.training_pattern not in PATTERNS:
+            self.rhythm_label.set('麥克風測試')
+            return
+        title, markers = PATTERNS[self.training_pattern]
+        self.rhythm_label.set(title)
+        left, right, y = 24, max(25, canvas.winfo_width() - 24), 20
+        canvas.create_line(left, y, right, y, fill='#d8e3e2', width=5, capstyle='round')
+        for fraction, label, target in markers:
+            x = left + fraction * (right - left)
+            color = (ACCENT if self.training_active else '#8fc5bf') if target else '#aab9b8'
+            canvas.create_oval(x-5, y-5, x+5, y+5, fill=color, outline='')
+            canvas.create_text(x, 43, text=label, fill=color, font=('Helvetica', 11, 'bold'))
+        progress = phase(time.monotonic(), self.last_training_beat, self.bpm,
+                         self.running and self.mode == 'training')
+        if progress is not None:
+            x = left + progress * (right-left)
+            canvas.create_oval(x-9, y-9, x+9, y+9, fill=ACCENT, outline=CARD, width=2)
 
     def draw_gauge(self):
         c = self.gauge; c.delete('all'); width = max(100, c.winfo_width()); left, right = 20, width - 20
@@ -193,21 +269,32 @@ class App:
         self.send(f'BPM {max(40, min(240, self.bpm + amount))}')
 
     def show_mode(self):
-        self.tuner_frame.pack_forget(); self.metro_frame.pack_forget()
+        self.tuner_frame.pack_forget(); self.metro_frame.pack_forget(); self.training_frame.pack_forget()
         if self.mode in ('tuner', 'both'): self.tuner_frame.pack(fill='both', expand=True, pady=(0, 6))
         if self.mode in ('metronome', 'both'): self.metro_frame.pack(fill='both', expand=True, pady=(6, 0))
+        if self.mode == 'training': self.training_frame.pack(fill='both', expand=True)
+        self.training_tempo_text.set(f'{self.bpm} BPM')
+        self.threshold_text.set(f'門檻 {self.training_threshold}')
         self.scale.set(self.bpm); self.tempo_text.set(f'{self.bpm} BPM')
         for name, button in self.mode_buttons.items(): button.configure_state(selected=name == self.mode)
         self.start_text.set('Stop' if self.running else 'Start')
         self.sound_text.set('Sound unavailable' if self.sound_enabled is None else ('Sound: ON' if self.sound_enabled else 'Sound: OFF'))
         self.sound_button.configure_state(enabled=self.sound_enabled is not None)
+        self.training_sound_button.configure_state(enabled=self.sound_enabled is not None)
+        for button in self.training_tempo_buttons: button.configure_state(enabled=not self.running)
 
     def send(self, cmd):
+        if cmd in ('TRAIN', 'TRAIN 3', 'TRAIN 14', 'TRAIN 12'):
+            self.last_training_beat = None
         if self.demo:
             if cmd.startswith('MODE '):
                 new_mode = cmd.split()[1].lower()
-                if new_mode == 'tuner' or self.mode == 'tuner': self.running = False
+                if new_mode in ('tuner', 'training') or self.mode in ('tuner', 'training'): self.running = False
                 self.mode = new_mode
+            elif cmd.startswith('THRESH '): self.training_threshold = int(cmd.split()[1])
+            elif cmd == 'MIC': self.mode = 'training'; self.running = False; self.training_pattern = 4; self.last_training_beat = None; self.training_text.set('麥克風測試 · 無板示範')
+            elif cmd in ('TRAIN', 'TRAIN 3', 'TRAIN 14', 'TRAIN 12'):
+                self.mode = 'training'; self.running = True; self.training_ready = 0; self.training_active = False; self.training_pattern = {'TRAIN': 0, 'TRAIN 3': 1, 'TRAIN 14': 2, 'TRAIN 12': 3}[cmd]; self.training_summary = ''; self.training_text.set('預備 0 / 4'); self.next_beat = time.monotonic() + 60 / self.bpm
             elif cmd.startswith('BPM '): self.bpm = int(cmd.split()[1]); self.next_beat = time.monotonic() + 60 / self.bpm
             elif cmd == 'START' and self.mode != 'tuner': self.running = True; self.next_beat = time.monotonic() + 60 / self.bpm
             elif cmd == 'STOP': self.running = False
@@ -217,6 +304,8 @@ class App:
         else: self.commands.put(cmd)
 
     def flash(self):
+        if self.mode == 'training' and self.running:
+            self.last_training_beat = time.monotonic()
         self.beat.itemconfig(self.dot, fill=ACCENT)
         self.root.after(80, lambda: self.beat.itemconfig(self.dot, fill='#d5dfdf'))
 
@@ -254,15 +343,44 @@ class App:
                 try:
                     obj = json.loads(value)
                     if obj.get('type') == 'state':
+                        previous = (self.mode, self.running, self.bpm)
                         self.mode, self.running, self.bpm = obj['mode'], obj['running'], obj['bpm']
+                        if self.mode != 'training' or not self.running or previous != (self.mode, self.running, self.bpm):
+                            self.last_training_beat = None
                         self.sound_enabled = obj.get('sound') if isinstance(obj.get('sound'), bool) else None
                         self.show_mode()
                         if obj.get('error'): self.connection.set('STM32: ' + obj['error'])
+                    elif obj.get('type') == 'training':
+                        self.training_pattern = obj['pattern']; self.training_threshold = obj['threshold']
+                        self.training_ready = obj['ready']; self.training_active = bool(obj['active'])
+                        self.threshold_text.set(f"門檻 {self.training_threshold}")
+                        if self.training_pattern == 4:
+                            self.training_text.set(f"麥克風峰值 {obj['peak']} · 拍手速度 {obj['estimated_bpm']} BPM")
+                        else:
+                            text = ('已停止' if not self.running else ('GO · 按節奏拍手' if obj['active'] else f"預備 {obj['ready']} / 4"))
+                            if obj['has_result']:
+                                rating = ('EXTRA' if obj['rating'] == 3 and obj['error_ms'] == 10001 else ('PERFECT', 'GREAT', 'GOOD', 'MISS')[min(3, obj['rating'])])
+                                error = '' if obj['rating'] == 3 else f"  {obj['error_ms']:+d} ms"
+                                text += f"\n{rating}{error}\n{obj['score_tenths'] / 10:.1f} / 100 · Combo {obj['combo']} · Max {obj['max_combo']} · {obj['total']} 次"
+                            if not self.running and self.training_summary: text += '\n' + self.training_summary
+                            self.training_text.set(text)
+                    elif obj.get('type') == 'training_summary':
+                        self.training_summary = f"PERFECT {obj['perfect']} · GREAT {obj['great']} · GOOD {obj['good']} · MISS / EXTRA {obj['miss']}"
+                        if obj['hits']:
+                            self.training_summary += f"\n平均偏差 {obj['mean_tenths']/10:+.1f} ms · 平均絕對誤差 {obj['mean_abs_tenths']/10:.1f} ms · 標準差 {obj['sd_tenths']/10:.1f} ms"
+                        else:
+                            self.training_summary += '\n沒有偵測到拍手，請檢查麥克風與門檻。'
                     elif obj.get('type') == 'beat': self.flash()
                 except (ValueError, KeyError, TypeError): pass
         except queue.Empty: pass
         now = time.monotonic()
-        if self.demo and self.running and now >= self.next_beat: self.flash(); self.next_beat = now + 60 / self.bpm
+        if self.demo and self.running and now >= self.next_beat:
+            self.flash(); self.next_beat = now + 60 / self.bpm
+            if self.mode == 'training':
+                self.training_ready += 1
+                self.training_active = self.training_ready > 4
+                self.training_text.set(f'預備 {self.training_ready} / 4' if self.training_ready <= 4 else 'GO · 無板示範，不會偵測拍手')
+        if self.mode == 'training' and self.rhythm_guide_visible: self.draw_rhythm()
         if not self.demo and self.last_reading and now - self.last_reading > 1 and self.mode != 'metronome':
             self.reading = None; self.draw_reading(); self.last_reading = 0
         self.root.after(20, self.poll)

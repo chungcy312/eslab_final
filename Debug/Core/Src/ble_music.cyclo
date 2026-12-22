@@ -1,7 +1,10 @@
-../Core/Src/ble_music.c:24:13:event	13
-../Core/Src/ble_music.c:41:6:BLE_Music_Init	13
-../Core/Src/ble_music.c:55:6:BLE_Music_Beat	1
-../Core/Src/ble_music.c:56:6:BLE_Music_State	3
-../Core/Src/ble_music.c:57:13:le32	2
-../Core/Src/ble_music.c:58:6:BLE_Music_Tuner	4
-../Core/Src/ble_music.c:63:6:BLE_Music_Poll	8
+../Core/Src/ble_music.c:25:13:event	13
+../Core/Src/ble_music.c:42:6:BLE_Music_Init	13
+../Core/Src/ble_music.c:56:6:BLE_Music_Beat	1
+../Core/Src/ble_music.c:57:6:BLE_Music_State	4
+../Core/Src/ble_music.c:58:13:le32	2
+../Core/Src/ble_music.c:59:6:BLE_Music_Tuner	4
+../Core/Src/ble_music.c:64:13:le16	1
+../Core/Src/ble_music.c:65:6:BLE_Music_Training	4
+../Core/Src/ble_music.c:74:6:BLE_Music_TrainingSummary	2
+../Core/Src/ble_music.c:84:6:BLE_Music_Poll	11

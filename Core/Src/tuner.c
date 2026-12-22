@@ -1,4 +1,5 @@
 #include "tuner.h"
+#include "rhythm_session.h"
 #include "ble_music.h"
 #include "tuner_pitch.h"
 
@@ -8,9 +9,10 @@
 #include <string.h>
 
 enum {
-    DMA_HALF_SAMPLES = 256,
+    DMA_HALF_SAMPLES = 16,
+    AUDIO_READ_SAMPLES = 256,
     CAPTURE_SAMPLES = 4096,
-    UPDATE_SAMPLES = 6 * DMA_HALF_SAMPLES,
+    UPDATE_SAMPLES = 6 * AUDIO_READ_SAMPLES,
     DMA_TIMEOUT_MS = 250
 };
 
@@ -124,6 +126,7 @@ static void capture_dma_block(unsigned offset)
 {
     const uint32_t start = captured;
     const volatile int32_t *source = dma_samples + offset;
+    Rhythm_OnSamples(dma_samples + offset, DMA_HALF_SAMPLES, HAL_GetTick());
     for (unsigned i = 0; i < DMA_HALF_SAMPLES; ++i) {
         /* RDATAR stores 24-bit signed PCM in the upper bits. */
         capture[(start + i) & (CAPTURE_SAMPLES - 1)] = source[i] >> 8;
@@ -160,10 +163,12 @@ int Tuner_ReadAudio(uint32_t *cursor, float samples[256])
 {
     uint32_t end = captured;
     if ((uint32_t)(end - *cursor) > CAPTURE_SAMPLES - DMA_HALF_SAMPLES) return -1;
-    if ((uint32_t)(end - *cursor) < DMA_HALF_SAMPLES) return 0;
-    for (unsigned i = 0; i < DMA_HALF_SAMPLES; ++i)
+    if ((uint32_t)(end - *cursor) < AUDIO_READ_SAMPLES) return 0;
+    for (unsigned i = 0; i < AUDIO_READ_SAMPLES; ++i)
         samples[i] = (float)capture[(*cursor + i) & (CAPTURE_SAMPLES - 1)] / 1953125.0f;
     if ((uint32_t)(captured - *cursor) > CAPTURE_SAMPLES - DMA_HALF_SAMPLES) return -1;
-    *cursor += DMA_HALF_SAMPLES;
+    *cursor += AUDIO_READ_SAMPLES;
     return 1;
 }
+
+bool Tuner_AudioHealthy(void) { return !dma_error && (uint32_t)(HAL_GetTick() - last_dma_ms) < DMA_TIMEOUT_MS; }

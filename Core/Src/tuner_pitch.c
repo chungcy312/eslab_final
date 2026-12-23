@@ -18,7 +18,7 @@ static const char *const note_names[] = {
 
 /* Keep the time-domain inner loop fast in CubeIDE Debug builds as well. */
 #if defined(__GNUC__) && !defined(__clang__)
-__attribute__((optimize("O2")))
+__attribute__((optimize("O3", "unroll-loops", "fast-math")))
 #endif
 float TunerPitch_Estimate(const float samples[TUNER_FRAME_SAMPLES])
 {

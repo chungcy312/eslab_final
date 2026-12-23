@@ -23,6 +23,7 @@
 /* USER CODE BEGIN Includes */
 #include "tuner.h"
 #include "voice_control.h"
+#include "kws_post.h"
 #include "rhythm_session.h"
 #include "ble_music.h"
 #include <stdio.h>
@@ -159,11 +160,14 @@ static void report_status(const char *error)
 
 void Music_Command(char *line)
 {
-    if (!strcmp(line, "MODE TUNER")) { stop_beat(); Rhythm_Stop(); metronome_mode = 0; }
+    if (!strcmp(line, "MODE TUNER")) {
+        if (metronome_mode == 3U && !Voice_Start()) { report_status("voice init failed"); return; }
+        stop_beat(); Rhythm_Stop(); metronome_mode = 0;
+    }
     else if (!strcmp(line, "MODE METRONOME") || !strcmp(line, "MODE BOTH")) {
         unsigned new_mode = !strcmp(line, "MODE BOTH") ? 2U : 1U;
         if (metronome_mode == 3U) { stop_beat(); Rhythm_Stop(); }
-        if ((metronome_mode == 0U || metronome_mode == 3U) && !Voice_Start()) { report_status("voice init failed"); return; }
+        if (metronome_mode == 3U && !Voice_Start()) { report_status("voice init failed"); return; }
         metronome_mode = new_mode;
     }
     else if (!strcmp(line, "MODE TRAINING")) { stop_beat(); Rhythm_Stop(); metronome_mode = 3U; }
@@ -317,6 +321,7 @@ int main(void)
   Tuner_Start(&hdfsdm1_filter0, &huart1);
   control_init();
   BLE_Music_Init();
+  if (!Voice_Start()) report_status("voice init failed");
 
   /* USER CODE END 2 */
 
@@ -329,13 +334,24 @@ int main(void)
     /* USER CODE BEGIN 3 */
     BLE_Music_Poll();
     control_poll();
-    if (metronome_mode == 1U || metronome_mode == 2U) {
-        int voice = Voice_Poll();
-        if (voice) {
-            if (voice > 0) bpm = (bpm > 230U) ? 240U : bpm + 10U;
-            if (voice < 0) bpm = (bpm < 50U) ? 40U : bpm - 10U;
+    if (metronome_mode != 3U) {
+        switch ((kws_cmd_t)Voice_Poll()) {
+        case KWS_CMD_MODE_TUNER: Music_Command("MODE TUNER"); break;
+        case KWS_CMD_MODE_METRONOME: Music_Command("MODE METRONOME"); break;
+        case KWS_CMD_MODE_BOTH: Music_Command("MODE BOTH"); break;
+        case KWS_CMD_FASTER_10:
+            bpm = bpm > 230U ? 240U : bpm + 10U;
             if (running) start_beat();
-            report_status("");
+            report_status(""); break;
+        case KWS_CMD_SLOWER_10:
+            bpm = bpm < 50U ? 40U : bpm - 10U;
+            if (running) start_beat();
+            report_status(""); break;
+        case KWS_CMD_START: Music_Command("START"); break;
+        case KWS_CMD_STOP: Music_Command("STOP"); break;
+        case KWS_CMD_MUTE: Music_Command("SOUND OFF"); break;
+        case KWS_CMD_UNMUTE: Music_Command("SOUND ON"); break;
+        default: break;
         }
     }
     if (metronome_mode == 0U || metronome_mode == 2U) Tuner_Poll();

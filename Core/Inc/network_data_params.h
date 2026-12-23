@@ -2,7 +2,7 @@
   ******************************************************************************
   * @file    network_data_params.h
   * @author  AST Embedded Analytics Research Platform
-  * @date    2026-11-28T22:41:30+0800
+  * @date    2026-12-23T15:08:45+0800
   * @brief   AI Tool Automatic Code Generator for Embedded NN computing
   ******************************************************************************
   * Copyright (c) 2026 STMicroelectronics.
@@ -28,18 +28,18 @@
 
 
 #define AI_NETWORK_DATA_ACTIVATIONS_SIZES \
-  { 9760, }
-#define AI_NETWORK_DATA_ACTIVATIONS_SIZE     (9760)
+  { 14720, }
+#define AI_NETWORK_DATA_ACTIVATIONS_SIZE     (14720)
 #define AI_NETWORK_DATA_ACTIVATIONS_COUNT    (1)
-#define AI_NETWORK_DATA_ACTIVATION_1_SIZE    (9760)
+#define AI_NETWORK_DATA_ACTIVATION_1_SIZE    (14720)
 
 
 
 #define AI_NETWORK_DATA_WEIGHTS_SIZES \
-  { 7520, }
-#define AI_NETWORK_DATA_WEIGHTS_SIZE         (7520)
+  { 66248, }
+#define AI_NETWORK_DATA_WEIGHTS_SIZE         (66248)
 #define AI_NETWORK_DATA_WEIGHTS_COUNT        (1)
-#define AI_NETWORK_DATA_WEIGHT_1_SIZE        (7520)
+#define AI_NETWORK_DATA_WEIGHT_1_SIZE        (66248)
 
 
 

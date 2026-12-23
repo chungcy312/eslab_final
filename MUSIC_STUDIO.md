@@ -35,9 +35,9 @@ TIM6、USART1 中斷與 D7 初始化在 `Core/Src/main.c` 的 USER CODE 區塊�
 
 ## 語音控制
 
-選擇 Metronome 或 Both 模式後，板載麥克風會辨識英文 **up** 和 **down**，每次使 BPM 加 10 或減 10，範圍 40–240。節拍器停止時也可調整。辨識事件會回傳 UART 狀態，UI 會顯示新的 BPM；改變速度會重新開始下一拍的計時。Tuner 模式不啟用語音辨識。Demo 模式沒有錄音或語音辨識。
+使用語音專案 `2b4e2ce` 的中文 TC-ResNet8 模型，取代原本英文 up/down 模型。板載麥克風在 Tuner、Metronome、Both 模式辨識：「調音模式」、「節拍模式」、「一起使用」、「快十拍」、「慢十拍」、「開始」、「停止」、「靜音」（也可說「閉嘴」）和「開聲音」。開始僅在節拍器或 Both 模式有效；訓練模式獨占麥克風，因此不支援語音指令。BPM 在 40–240 範圍內，狀態透過 UART／BLE 更新 UI。Demo 沒有語音辨識。
 
-沿用 [語音辨識專案](https://github.com/estherhan1/ESlab_final_speechcontrol) 的模型、特徵與判斷門檻。建議在安靜環境、距麥克風 10–30 cm 說話，每次間隔約 2 秒；蜂鳴器可能干擾辨識。切換模式後需先累積約一秒音訊。原模型只針對一位說話者微調，實際準確度需驗證。
+新版模型以 3 位說話者的資料訓練，其他人或不同環境的辨識率可能較低。模型使用 1.5 秒音訊、300 Hz 高通及 log-mel；判定等待與冷卻會造成數秒間隔。語音專案的獨立韌體報告約 115 ms／次推論；整合後主迴圈、BLE、調音與中斷效能尚未經實板量測，可能影響即時性或造成音訊積壓，需實板驗證。模型訓練資料包含非商用授權來源，詳見上游模型 README。
 
 麥克風 DMA 由 tuner 與語音辨識共用，不另外啟動第二個 DMA。推論在主迴圈中執行；TIM6 及 SysTick 中斷持續控制節拍和蜂鳴器。AI 函式庫位於 `Middlewares/ST/AI/`，使用附帶的 ST 授權條款。若 CubeIDE 已開啟，先 Refresh 專案，必要時關閉並重新開啟專案以載入 `.cproject` 的 include 和 linker 設定，再 Clean 和 Build。尚未實板驗證推論速度、音訊不遺失及語音辨識率。
 
@@ -60,7 +60,7 @@ Both 模式共用麥克風，蜂鳴器聲音可能干擾調音和語音辨識；
 
 UART 指令：`MODE TRAINING`、`TRAIN`、`TRAIN 3`、`TRAIN 14`、`TRAIN 12`、`MIC`、`THRESH 800`、`STOP`（亦接受 `PAUSE`）。訓練狀態每 200 ms 輸出一行 `type: training` JSON，STOP 時另輸出 `training_summary` 的評分分布、平均偏差、平均絕對偏差與標準差；BLE 狀態版本升為 3，使用新版 Mac／iPhone App。畫面顯示最新結果，BLE 更新可能略過極快節奏下的個別中間事件；板上總分仍累計整次練習。無板 Demo 只模擬預備拍，不會偵測拍手或給真實分數。
 
-語音專案 `0352a2f` 增加中文詞句錄音流程；比對後現有模型權重與特徵／判斷程式相同，沒有新的辨識模型或新中文指令。錄音程式與專用 ELF 放在 `tools/speech_recording/`，操作見該目錄 `RECORDING.md`。**燒錄錄音 ELF 會暫時取代目前整合韌體**，錄完要重新燒錄 ESLAB_FINAL 才能使用 tuner、節拍器和 BLE；不會自動錄音或上傳。
+語音專案 `0352a2f` 增加中文詞句錄音流程；新版 `2b4e2ce` 的中文模型已另外整合。錄音程式與專用 ELF 放在 `tools/speech_recording/`，操作見該目錄 `RECORDING.md`。**燒錄錄音 ELF 會暫時取代目前整合韌體**，錄完要重新燒錄 ESLAB_FINAL 才能使用 tuner、節拍器和 BLE；不會自動錄音或上傳。
 
 本次為手動移植不同專案的功能，並非 Git 歷史上的 merge commit。已以交叉編譯及主機端的基本計時測試檢查，實際 BLE、音訊 DMA、訓練準確度及 tuner／語音切換仍需實板驗證。原本 256-sample DMA 半緩衝區改成 16 samples（約 1 ms），以保留上游拍手評分的時間解析度；語音仍以 256 samples 讀取。新增的較頻繁中斷可能影響效能，請優先在板上確認既有模式。
 

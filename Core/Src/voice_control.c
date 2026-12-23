@@ -14,6 +14,7 @@ static ai_handle network = AI_HANDLE_NULL;
 static ai_buffer *input, *output;
 static float ring[KWS_N_FRAMES][KWS_N_MEL];
 static unsigned head, frames, since_infer;
+static uint32_t frame_number;
 static uint32_t audio_cursor;
 static kws_post_t post;
 
@@ -27,8 +28,9 @@ bool Voice_Start(void)
         if (!input || !output || !input[0].data || !output[0].data) return false;
     }
     kws_features_init();
-    kws_post_init(&post, KWS_THRESHOLD);
+    kws_post_init(&post);
     head = frames = since_infer = 0;
+    frame_number = 0;
     audio_cursor = Tuner_AudioPosition();
     return true;
 }
@@ -40,7 +42,7 @@ int Voice_Poll(void)
     int read = Tuner_ReadAudio(&audio_cursor, samples);
     if (read < 0) { Voice_Start(); return 0; }
     if (read == 0 || !kws_features_push(samples, row)) return 0;
-    kws_post_frame(&post, row, KWS_N_MEL);
+    ++frame_number;
     memcpy(ring[head], row, sizeof(row));
     head = (head + 1U) % KWS_N_FRAMES;
     if (frames < KWS_N_FRAMES) ++frames;
@@ -54,6 +56,5 @@ int Voice_Poll(void)
     mean /= (float)(KWS_N_FRAMES * KWS_N_MEL);
     for (unsigned i = 0; i < KWS_N_FRAMES * KWS_N_MEL; ++i) tensor[i] -= mean;
     if (ai_network_run(network, input, output) != 1) return 0;
-    float score;
-    return kws_post_update(&post, (const float *)output[0].data, &score);
+    return kws_post_update(&post, (const float *)output[0].data, frame_number, NULL, NULL);
 }

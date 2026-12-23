@@ -5,6 +5,7 @@
  * Cost on Cortex-M4F @ 80 MHz: well under 1 ms per frame (one frame every 16 ms).
  */
 #include "kws_features.h"
+#include "kws_config.h"
 #include "kws_mel_table.h"
 #include <math.h>
 #include <string.h>
@@ -18,6 +19,17 @@ static uint16_t s_bitrev[KWS_FFT_LEN];
 
 static float s_hist[KWS_FFT_LEN];   /* last 512 samples, oldest first */
 static uint32_t s_hops = 0;          /* hops pushed so far (saturates at 2) */
+
+#if KWS_HIGHPASS
+/* butter(2, 300 Hz, highpass, fs = 16 kHz), direct form II transposed,
+ * same as training/audio_filter.py */
+#define HP_B0 9.200661584e-01f
+#define HP_B1 -1.840132317e+00f
+#define HP_B2 9.200661584e-01f
+#define HP_A1 -1.833732659e+00f
+#define HP_A2 8.465319748e-01f
+static float s_hp1 = 0.0f, s_hp2 = 0.0f;
+#endif
 
 static float s_re[KWS_FFT_LEN];
 static float s_im[KWS_FFT_LEN];
@@ -46,6 +58,10 @@ void kws_features_init(void)
   }
   memset(s_hist, 0, sizeof(s_hist));
   s_hops = 0;
+#if KWS_HIGHPASS
+  s_hp1 = 0.0f;
+  s_hp2 = 0.0f;
+#endif
 }
 
 /* In-place iterative radix-2 complex FFT on s_re/s_im (input already bit-reversed). */
@@ -113,7 +129,19 @@ int kws_features_push(const float *samples, float *out_logmel)
 {
   /* slide history left by one hop, append new hop */
   memmove(s_hist, &s_hist[KWS_HOP_LEN], (KWS_FFT_LEN - KWS_HOP_LEN) * sizeof(float));
-  memcpy(&s_hist[KWS_FFT_LEN - KWS_HOP_LEN], samples, KWS_HOP_LEN * sizeof(float));
+  float *dst = &s_hist[KWS_FFT_LEN - KWS_HOP_LEN];
+#if KWS_HIGHPASS
+  for (uint32_t i = 0; i < KWS_HOP_LEN; i++)
+  {
+    float x = samples[i];
+    float y = HP_B0 * x + s_hp1;
+    s_hp1 = HP_B1 * x - HP_A1 * y + s_hp2;
+    s_hp2 = HP_B2 * x - HP_A2 * y;
+    dst[i] = y;
+  }
+#else
+  memcpy(dst, samples, KWS_HOP_LEN * sizeof(float));
+#endif
   if (s_hops < 2U)
   {
     s_hops++;

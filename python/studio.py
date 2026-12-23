@@ -175,7 +175,7 @@ class App:
         PillButton(controls, '', lambda: self.send('STOP' if self.running else 'START'), width=104, primary=True, textvariable=self.start_text).pack(side='left', padx=6)
         for label, amount in [('+1', 1), ('+10', 10)]:
             PillButton(controls, label, lambda n=amount: self.adjust(n), width=64).pack(side='left', padx=4)
-        tk.Label(self.metro_frame, text='Say UP / DOWN to adjust by 10 BPM', bg=CARD, fg=MUTED, font=('Helvetica', 11)).pack()
+        tk.Label(self.metro_frame, text='對 STM32 說「快十拍／慢十拍」調整速度', bg=CARD, fg=MUTED, font=('Helvetica', 11)).pack()
         self.training_frame = tk.Frame(self.body, bg=CARD, padx=20, pady=14, highlightbackground='#dfe7e7', highlightthickness=1)
         training_header = tk.Frame(self.training_frame, bg=CARD); training_header.pack(fill='x', pady=8)
         tk.Label(training_header, text='RHYTHM TRAINING', font=('Helvetica', 16, 'bold'), bg=CARD, fg=ACCENT).pack(side='left')

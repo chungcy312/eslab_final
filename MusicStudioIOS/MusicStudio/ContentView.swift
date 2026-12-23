@@ -77,7 +77,7 @@ struct ContentView: View {
                 Button("+1") { music.send("BPM \(min(240, music.bpm + 1))") }
                 Button("+10") { music.send("BPM \(min(240, music.bpm + 10))") }
             }.disabled(!music.ready)
-            Text("對 STM32 說 UP / DOWN 調整速度（每次 10 BPM）").font(.footnote).foregroundStyle(.secondary)
+            Text("對 STM32 說「快十拍／慢十拍」調整速度").font(.footnote).foregroundStyle(.secondary)
         }.padding(16).frame(maxWidth: .infinity).background(.gray.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
     }
     private func trainingRank(_ score: Double) -> String {

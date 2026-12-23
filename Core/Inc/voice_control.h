@@ -3,6 +3,6 @@
 #include <stdbool.h>
 /* Start a fresh audio window on entering metronome mode. */
 bool Voice_Start(void);
-/* Process available audio; returns +1 (up), -1 (down), or 0. */
+/* Process available audio; returns a kws_cmd_t value, or KWS_CMD_NONE. */
 int Voice_Poll(void);
 #endif

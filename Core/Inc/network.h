@@ -2,7 +2,7 @@
   ******************************************************************************
   * @file    network.h
   * @author  AST Embedded Analytics Research Platform
-  * @date    2026-11-28T22:41:30+0800
+  * @date    2026-12-23T15:08:45+0800
   * @brief   AI Tool Automatic Code Generator for Embedded NN computing
   ******************************************************************************
   * @attention
@@ -23,7 +23,7 @@
 
 /******************************************************************************/
 #define AI_NETWORK_MODEL_NAME          "network"
-#define AI_NETWORK_ORIGIN_MODEL_NAME   "kws_updown"
+#define AI_NETWORK_ORIGIN_MODEL_NAME   "music_commands"
 
 /******************************************************************************/
 #define AI_NETWORK_ACTIVATIONS_ALIGNMENT   (4)
@@ -44,11 +44,11 @@ AI_DEPRECATED
   AI_NETWORK_IN_1_SIZE_BYTES, \
 }
 #define AI_NETWORK_IN_1_FORMAT      (AI_BUFFER_FORMAT_FLOAT)
-#define AI_NETWORK_IN_1_HEIGHT      (61)
+#define AI_NETWORK_IN_1_HEIGHT      (92)
 #define AI_NETWORK_IN_1_WIDTH       (40)
 #define AI_NETWORK_IN_1_CHANNEL     (1)
-#define AI_NETWORK_IN_1_SIZE        (2440)
-#define AI_NETWORK_IN_1_SIZE_BYTES  (9760)
+#define AI_NETWORK_IN_1_SIZE        (3680)
+#define AI_NETWORK_IN_1_SIZE_BYTES  (14720)
 
 /******************************************************************************/
 #define AI_NETWORK_OUT_NUM       (1)
@@ -64,12 +64,12 @@ AI_DEPRECATED
   AI_NETWORK_OUT_1_SIZE_BYTES, \
 }
 #define AI_NETWORK_OUT_1_FORMAT      (AI_BUFFER_FORMAT_FLOAT)
-#define AI_NETWORK_OUT_1_CHANNEL     (4)
-#define AI_NETWORK_OUT_1_SIZE        (4)
-#define AI_NETWORK_OUT_1_SIZE_BYTES  (16)
+#define AI_NETWORK_OUT_1_CHANNEL     (10)
+#define AI_NETWORK_OUT_1_SIZE        (10)
+#define AI_NETWORK_OUT_1_SIZE_BYTES  (40)
 
 /******************************************************************************/
-#define AI_NETWORK_N_NODES (18)
+#define AI_NETWORK_N_NODES (27)
 
 
 AI_API_DECLARE_BEGIN

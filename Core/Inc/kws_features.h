@@ -12,7 +12,7 @@
 #define KWS_HOP_LEN       256U                 /* 16 ms hop = one DMA half buffer  */
 #define KWS_N_BINS        (KWS_FFT_LEN / 2U + 1U)
 #define KWS_N_MEL         40U
-#define KWS_N_FRAMES      61U                  /* (16000 - 512) / 256 + 1          */
+#define KWS_N_FRAMES      92U                  /* (24000 - 512) / 256 + 1, 1.5 s   */
 #define KWS_LOG_EPS       1e-6f
 
 /* DFSDM Sinc3, FOSR = 125: full scale = 125^3 = 1953125 (after >> 8). */

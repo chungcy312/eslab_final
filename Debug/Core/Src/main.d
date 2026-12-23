@@ -36,6 +36,7 @@ Core/Src/main.o: ../Core/Src/main.c ../Core/Inc/main.h \
  ../Drivers/STM32L4xx_HAL_Driver/Inc/stm32l4xx_hal_uart.h \
  ../Drivers/STM32L4xx_HAL_Driver/Inc/stm32l4xx_hal_uart_ex.h \
  ../Core/Inc/tuner.h ../Core/Inc/main.h ../Core/Inc/voice_control.h \
+ ../Core/Inc/kws_post.h ../Core/Inc/kws_config.h \
  ../Core/Inc/rhythm_session.h ../Core/Inc/training.h \
  ../Core/Inc/ble_music.h ../Core/Inc/rhythm_session.h
 ../Core/Inc/main.h:
@@ -78,6 +79,8 @@ Core/Src/main.o: ../Core/Src/main.c ../Core/Inc/main.h \
 ../Core/Inc/tuner.h:
 ../Core/Inc/main.h:
 ../Core/Inc/voice_control.h:
+../Core/Inc/kws_post.h:
+../Core/Inc/kws_config.h:
 ../Core/Inc/rhythm_session.h:
 ../Core/Inc/training.h:
 ../Core/Inc/ble_music.h:

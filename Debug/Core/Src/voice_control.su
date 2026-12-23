@@ -1,2 +1,2 @@
-../Core/Src/voice_control.c:20:6:Voice_Start	16	static
-../Core/Src/voice_control.c:36:5:Voice_Poll	1224	static
+../Core/Src/voice_control.c:21:6:Voice_Start	16	static
+../Core/Src/voice_control.c:38:5:Voice_Poll	1224	static

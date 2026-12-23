@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""STM32 Music Studio, UART version. Use --demo without hardware."""
+"""STM32 Music Studio. Use --ble for Bluetooth or --demo without hardware."""
 import argparse
 import json
 import math
@@ -109,8 +109,10 @@ class TempoSlider(tk.Canvas):
 
 
 class App:
-    def __init__(self, root, demo, port):
+    def __init__(self, root, demo, port, ble=False, ble_address=None):
         self.root, self.demo, self.port = root, demo, port
+        self.ble = ble
+        self.connected = demo
         self.commands, self.events = queue.Queue(), queue.Queue()
         self.stop_event = threading.Event()
         self.mode, self.running, self.bpm = 'tuner', False, 60
@@ -124,7 +126,7 @@ class App:
         self.next_beat = self.last_reading = 0
         self.last_training_beat = None
         self.reading = Reading(440, 'IN_TUNE', 'A4', 440.8, 440, 3.0) if demo else None
-        root.title('Music Studio · UART')
+        root.title('Music Studio · ' + ('Demo' if demo else 'BLE' if ble else 'UART'))
         root.geometry('720x780')
         root.minsize(520, 580)
         root.configure(bg=BG)
@@ -214,7 +216,11 @@ class App:
         tk.Label(self.training_frame, text='訓練使用板載麥克風，調音與語音辨識會暫停', bg=CARD, fg=MUTED, font=('Helvetica', 11)).pack()
         self.show_mode(); self.draw_reading()
         if not demo:
-            threading.Thread(target=self.serial_worker, daemon=True).start()
+            if ble:
+                from ble_transport import ble_worker
+                threading.Thread(target=ble_worker, args=(self.commands, self.events, self.stop_event, ble_address), daemon=True).start()
+            else:
+                threading.Thread(target=self.serial_worker, daemon=True).start()
         root.protocol('WM_DELETE_WINDOW', self.close)
         self.poll()
 
@@ -301,7 +307,7 @@ class App:
             elif cmd == 'SOUND ON': self.sound_enabled = True
             elif cmd == 'SOUND OFF': self.sound_enabled = False
             self.show_mode()
-        else: self.commands.put(cmd)
+        elif not self.ble or self.connected: self.commands.put(cmd)
 
     def flash(self):
         if self.mode == 'training' and self.running:
@@ -337,7 +343,10 @@ class App:
         try:
             while True:
                 kind, value = self.events.get_nowait()
-                if kind == 'connection': self.connection.set(value); continue
+                if kind == 'connection':
+                    self.connection.set(value)
+                    if self.ble: self.connected = value.startswith('●  Connected')
+                    continue
                 reading = parse_reading(value)
                 if reading: self.reading = reading; self.last_reading = time.monotonic(); self.draw_reading()
                 try:
@@ -390,12 +399,21 @@ class App:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--demo', action='store_true'); parser.add_argument('--port')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--demo', action='store_true')
+    mode.add_argument('--ble', action='store_true', help='Connect to MusicStudio using BLE')
+    parser.add_argument('--port', help='UART port (for example COM3)')
+    parser.add_argument('--ble-address', help='Optional BLE device address or identifier')
     args = parser.parse_args()
-    if not args.demo:
+    if args.ble_address and not args.ble: parser.error('--ble-address requires --ble')
+    if args.port and (args.demo or args.ble): parser.error('--port is only for UART mode')
+    if args.ble:
+        try: import bleak
+        except ImportError: parser.exit(1, 'Install bleak: python -m pip install bleak\n')
+    elif not args.demo:
         try: import serial
         except ImportError: parser.exit(1, 'Install pyserial: python3 -m pip install pyserial\n')
-    root = tk.Tk(); App(root, args.demo, args.port); root.mainloop()
+    root = tk.Tk(); App(root, args.demo, args.port, args.ble, args.ble_address); root.mainloop()
 
 
 if __name__ == '__main__': main()

@@ -1,5 +1,5 @@
-../Core/Src/kws_features.c:37:6:kws_features_init	5
-../Core/Src/kws_features.c:68:13:fft512	4
-../Core/Src/kws_features.c:92:6:kws_features_frame	6
-../Core/Src/kws_features.c:128:5:kws_features_push	4
-../Core/Src/kws_features.c:157:5:kws_features_push_dfsdm	2
+../Core/Src/kws_features.c:42:6:kws_features_init	5
+../Core/Src/kws_features.c:73:13:fft512	4
+../Core/Src/kws_features.c:97:6:kws_features_frame	7
+../Core/Src/kws_features.c:133:5:kws_features_push	4
+../Core/Src/kws_features.c:162:5:kws_features_push_dfsdm	2

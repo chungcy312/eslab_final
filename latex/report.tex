@@ -1,0 +1,182 @@
+\documentclass[11pt,a4paper,fontset=none]{ctexart}
+\setCJKmainfont[Path=/System/Library/Fonts/,BoldFont={STHeiti Medium.ttc}]{STHeiti Light.ttc}
+\setCJKsansfont[Path=/System/Library/Fonts/,BoldFont={STHeiti Medium.ttc}]{STHeiti Light.ttc}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,tabularx,array,graphicx,float,xcolor,enumitem,fancyhdr,tikz,hyperref}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric}
+\definecolor{accent}{HTML}{147E78}
+\definecolor{ink}{HTML}{17313A}
+\hypersetup{colorlinks=true,linkcolor=accent,urlcolor=accent,citecolor=accent,breaklinks=true}
+\urlstyle{same}
+\setlist[itemize]{leftmargin=1.8em,itemsep=1pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=1.9em,itemsep=1pt,topsep=3pt}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{2pt}
+\setlength{\emergencystretch}{2em}
+\renewcommand{\arraystretch}{1.25}
+\renewcommand{\contentsname}{目錄}
+\renewcommand{\refname}{參考文獻}
+\pagestyle{fancy}\fancyhf{}\fancyhead[L]{\small STM32 Music Studio}\fancyhead[R]{\small 嵌入式系統實驗期末報告}\fancyfoot[C]{\thepage}\renewcommand{\headrulewidth}{0.3pt}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\begin{document}
+\begin{titlepage}
+\centering
+\vspace*{1.3cm}
+{\large Embedded Systems Lab\par}
+\vspace{1.1cm}
+{\color{accent}\rule{0.85\textwidth}{1.5pt}\par}
+\vspace{0.7cm}
+{\Huge\bfseries STM32 Music Studio\par}
+\vspace{0.5cm}
+{\Large 即時調音器、節拍器與語音控制系統\par}
+\vspace{0.7cm}
+{\color{accent}\rule{0.85\textwidth}{1.5pt}\par}
+\vspace{1.5cm}
+{\large 期末專題書面報告\par}
+\vspace{1cm}
+\begin{tabular}{ll}
+B12901008 & 鍾佳聿\\
+B12901071 & 黃郁涵\\
+B12901108 & 蔡昀珊
+\end{tabular}
+\vfill
+\begin{minipage}{0.87\textwidth}\small
+\textbf{專案原始碼：} \url{https://github.com/chungcy312/eslab_final}\\
+\textbf{平台：} ST B-L475E-IOT01A1 / STM32L475\\
+\textbf{展示影片：} 請於上傳後補上影片網址。\\
+\textbf{版本說明：} 本報告依專案 \texttt{b5716cf} 之程式與現有簡報整理。
+\end{minipage}
+\vspace{0.7cm}
+\end{titlepage}
+
+\begin{abstract}
+本專題以 STM32 IoT 開發板整合即時調音、節拍器、節奏訓練與中文語音控制。板載麥克風經 DFSDM 與 DMA 擷取聲音，微控制器使用 YIN 類演算法估計音高、以量化關鍵詞模型辨識九句控制指令，並以計時器產生節拍。節奏訓練比對拍手與目標拍點，在板上計算分數。電腦或手機介面以 BLE 或 UART 傳送設定並顯示狀態；音訊辨識與評分不依賴外部電腦。報告說明硬體和軟體設計、通訊與時序、現有測試結果，以及實際展示的限制。專案採主迴圈搭配中斷與 DMA，而非在整合韌體宣稱使用 RTOS 排程。
+\end{abstract}
+\tableofcontents
+\newpage
+
+\section{動機與目標}
+樂器練習經常需要調音器、節拍器及節奏練習工具。若功能分散於不同裝置或必須反覆切換軟體，練習流程容易中斷；演奏時雙手也不方便操作。為此，我們使用課程指定的 STM32 IoT node 建立單一裝置，讓音高分析、節拍計時、語音指令與節奏評分能在嵌入式平台執行，並以無線介面顯示結果。
+
+本專題的設計目標是：（1）以板載麥克風完成單音調音；（2）提供可調速度、可啟停及靜音的節拍器；（3）以拍手完成節奏訓練；（4）在不依賴雲端的情況下辨識中文指令；（5）支援 BLE 與 UART 操作，裝置上電後不需要連接電腦即可啟動韌體。無線通訊、GPIO、麥克風輸入、DMA、計時器與中斷均為課程關注的技術。
+
+\section{系統架構}
+\subsection{硬體組成}
+系統以 ST B-L475E-IOT01A1 開發板為核心，使用 STM32L475、板載數位麥克風與 BLE 模組\cite{stboard}。麥克風經 DFSDM 濾波後由 DMA 傳送資料；TIM6 產生節拍中斷；LED2 與外接低電位觸發主動式蜂鳴器提供視覺與聽覺回饋。蜂鳴器訊號腳使用 Arduino D7（PA4），並須與開發板共地；供電與接線應符合實際模組規格。現有控制為聲音開／關，不提供可保證的連續音量調整。
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=8mm and 17mm,>=Latex, font=\small,
+ box/.style={draw=accent,rounded corners=4pt,fill=teal!5,minimum height=11mm,align=center,text width=29mm},
+ big/.style={draw=accent,rounded corners=4pt,fill=teal!8,minimum height=28mm,align=center,text width=48mm}]
+\node[box] (mic) {板載麥克風\\DFSDM + DMA};
+\node[big,right=of mic] (mcu) {STM32L475\\音高、語音、節拍、評分};
+\node[box,right=of mcu] (app) {Mac / Windows\\iPhone 介面};
+\node[box,below=of mcu] (io) {TIM6 / GPIO\\蜂鳴器與 LED};
+\draw[->,thick] (mic)--(mcu);
+\draw[<->,thick] (mcu)--node[above,align=center,font=\tiny]{BLE / UART}(app);
+\draw[->,thick] (mcu)--(io);
+\end{tikzpicture}
+\caption{系統資料流程。BLE／UART 傳送指令與狀態；音訊分析與評分於 STM32 執行。}
+\end{figure}
+
+\subsection{模式與工作分配}
+系統提供 Tuner、Metronome、Both 和 Training 四種模式。Tuner 進行調音與語音辨識；Metronome 進行節拍與語音辨識；Both 同時提供調音、節拍與語音辨識；Training 將麥克風用於節奏訓練，暫停調音分析與語音辨識。這樣可避免拍手事件偵測被其他音訊工作干擾。系統的音訊來源共用同一個 DMA 與環形緩衝區，不為每項功能重啟麥克風。
+
+整合韌體使用\textbf{主迴圈、DMA callback、TIM6 與 SysTick 中斷}協作：音訊持續由 DMA 收集，主迴圈輪詢通訊與音訊分析；計時器中斷處理節拍，SysTick 處理蜂鳴器關閉時機。這是中斷驅動的協作式並行，\textbf{不是 RTOS 多執行緒排程}；獨立語音專案曾使用 RTOS，但本整合版本未將其排程架構移植。語音推論在主迴圈執行，可能影響通訊和其他輪詢工作的延遲。
+
+\section{主要功能與實作}
+\subsection{即時調音器}
+DFSDM 輸出 16 kHz PCM，調音器取 2048 個樣本（128 ms）作分析，使用音量門檻避免無聲時回傳不可靠結果。其核心採用 YIN 的時間域差異函數與累積平均正規化概念\cite{yin}。對位移 $\tau$，先累加兩段波形的平方差，再尋找正規化差異首次低於 0.12 的谷底，以附近點做拋物線內插，最後依週期估計頻率：
+\begin{equation}
+ d(\tau)=\sum_i (x_i-x_{i+\tau})^2, \qquad f_0=\frac{f_s}{\tau}.
+\end{equation}
+目前程式設定的搜尋範圍約為 80--1200 Hz；這是演算法的設定範圍，不能直接視為已驗證的樂器量測精度。每累積 3072 個新樣本觸發一次更新，理想間隔約 192 ms；實際顯示還受計算與通訊延遲影響。
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.72\textwidth]{figures/yin.png}
+\caption{合成 160 Hz 訊號的 YIN 說明圖，並非實機錄音。第一個週期谷底約位於 100 個樣本。}
+\end{figure}
+
+系統以 $A4=440$ Hz 為基準，將估計頻率換算至最近的十二平均律音符，再計算與目標音的偏差：
+\begin{equation}
+ \mathrm{cents}=1200\log_2\!\left(\frac{f_{\mathrm{measured}}}{f_{\mathrm{target}}}\right).
+\end{equation}
+偏差絕對值不超過 5 cents 時標示為 IN TUNE；負值為 FLAT，正值為 SHARP。程式以單音為目標，未宣稱可分離和弦。App 接收音名與偏差後負責繪製指針，並不重新執行音高估計。
+
+\subsection{節拍器與輸出時序}
+使用者可設定 40--240 BPM、啟動／停止及聲音開關。若速度為 $B$ BPM，理想拍長 $T=60/B$ 秒。TIM6 的計數頻率設為 10 kHz，週期由 $\mathrm{ARR}=\mathrm{round}(600000/B)-1$ 設定；中斷到來時切換 LED 並將蜂鳴器腳位拉低。一般節拍的脈衝約 80 ms，Training 約 20 ms；SysTick 依到期時間結束脈衝。此設計讓主迴圈進行語音推論時，計時器仍能觸發節拍。修改系統時鐘時必須重新檢查計時器設定。
+
+\subsection{節奏訓練與評分}
+節奏訓練依據節拍器專案功能移植並調整評分\cite{metrorepo}。Training 先提供四拍預備，之後在指定位置拍手。四種模式為 Offbeat（每拍中間）、Triplet（每拍的第 2、3 等分）、Horse 1--4 與 Horse 1--2（四等分中的第 1、4 或第 1、2 個位置）。音訊以約 1 ms 的區塊計算峰值，搭配可設定門檻、回落遲滯和不應期，減少同一次拍手的重複觸發；實際仍可能受到蜂鳴器、回音及背景噪音影響。
+
+設拍長 $T=60000/B$ 毫秒，$D$ 為該節奏最短目標間隔：Offbeat 為 $T$，Triplet 為 $T/3$，Horse 為 $T/4$。拍手偏差的判定窗口同時受拍長與目標間距限制：
+\begin{table}[H]\centering\small
+\begin{tabular}{lll}\toprule
+等級 & 絕對偏差上限 & 分數\\\midrule
+PERFECT & $\min(0.04T,\,0.20D)$ & 100\\
+GREAT   & $\min(0.08T,\,0.35D)$ & 90\\
+GOOD    & $\min(0.12T,\,0.45D)$ & 80\\
+MISS / EXTRA & 漏掉目標／多餘拍手 & 0\\\bottomrule
+\end{tabular}
+\caption{目前韌體的節奏評分標準。}
+\end{table}
+顯示總分為本次練習中所有已結算目標與額外拍手的得分平均；多拍計入一次 0 分，未命中的目標仍可能另計 MISS。每次命中可累加 combo，MISS／EXTRA 將 combo 歸零。停止後的等級分布與時間誤差統計，則僅取最近最多 16 筆結果。這與舊版簡報中「總分只平均最近 16 筆」的描述不同，以目前程式為準。
+
+\subsection{中文語音控制}
+系統使用中文 TC-ResNet8 關鍵詞模型\cite{tcresnet,speechrepo}。輸入為 16 kHz 音訊，經 300 Hz 高通與 log-mel 特徵處理，1.5 秒視窗產生 $92\times40$ 特徵；模型量化為 int8，輸出九個命令類別及 unknown。轉換後由 X-CUBE-AI 執行\cite{xcube}。九句命令及效果如下：
+\begin{itemize}
+\item 「調音模式」、「節拍模式」、「一起使用」：切換系統模式。
+\item 「快十拍」、「慢十拍」：BPM 加減 10，並限制在 40--240。
+\item 「開始」、「停止」：控制運行；開始命令在節拍器或 Both 模式有效。
+\item 「閉嘴」、「開聲音」：關閉或開啟蜂鳴器；新版將「靜音」當作非指令訓練。
+\end{itemize}
+辨識端採三次推論平均、0.95 門檻、額外等待選擇最高分、類別持續次數限制及冷卻時間，以降低誤觸；代價是指令不會立即反應。模型主要使用三位組員聲音訓練，對未見過的說話者與環境不應預期相同辨識率。模型訓練資料包含不同來源及授權，部分資料如 ESC-50 為非商業授權，後續使用需檢查原始條款\cite{speechrepo,esc50}。
+
+\subsection{BLE、UART 與操作介面}
+STM32 作為 BLE peripheral，廣播名稱 \texttt{MusicStudio}，定義自訂 GATT service、命令 characteristic 與狀態 characteristic。App 寫入 ASCII 命令，如 \texttt{MODE BOTH}、\texttt{BPM 120}、\texttt{START} 和 \texttt{SOUND OFF}；板上狀態以 20-byte 封包讀取或通知。UART 備援使用 USART1 / ST-LINK VCP，115200 baud，指令以換行結尾，板子回傳 JSON 狀態。兩種通訊使用相同的韌體狀態，不要求電腦持續連接才能讓板子運作。
+
+現有介面包括 macOS BLE App、iOS 專案及支援 UART／BLE 的 Python 桌面介面；Python 的 \texttt{--demo} 可在無板情況下預覽，但不進行真實音訊或評分。實際操作時，STM32 負責調音、語音推論、節拍時間與評分；App 仍會解析封包、計算 BPM 按鈕的目標值、將分數映射為顯示等級，並依收到的拍點插值動畫。因沒有裝置與 App 的時鐘同步，畫面動畫可能受傳輸延遲影響，不能取代板上評分時間基準。BLE 服務未配置配對認證，應在受控環境展示。
+
+\section{成果與驗證}
+\subsection{功能整合與建置}
+本專案已整合調音、節拍、節奏訓練、中文語音以及 BLE／UART 介面。針對報告版本重新執行的主機測試包括：中文語音決策邏輯、節奏音訊與時間統計、共享 DMA 讀取、Python BLE 封包處理與節拍動畫邏輯，均通過。這些測試檢查程式行為，\textbf{不等同於}實板音訊辨識率、實際 BLE 連線穩定性或使用者測試。
+
+語音專案的模型文件與組內簡報提供錄音重播結果：六次留出訓練合計，乾淨指令命中為 176/198（約 88.9\%），混入現場環境音為 166/198（約 83.8\%）\cite{speechrepo,slides}。同一錄音可能由不同模型重複測試，因此 198 次不是 198 個彼此獨立的說話者；結果也不是最終整合韌體對未知使用者的實板準確率。該測試中「靜音」誤觸為 0/42，模型文件亦指出部分「停止」、「開聲音」乾淨錄音結果相較前版略降，不能保證日常對話中完全沒有誤觸。
+
+組內簡報另記載安靜環境下板子五分鐘觀察到零次誤觸；時間和場景有限，無法推論長時間誤觸率。專案提交 \texttt{1cb067b} 記錄在 BLE 未連線時，三個模式約每秒 7.8 次推論且未觀察到音訊重啟；這是該次測試紀錄，仍需在\textbf{目前整合版本及 BLE 連線時}重新驗證。模型文件中獨立韌體約 115 ms／次的數值與簡報列出的 67 ms／次來自不同記錄，量測條件未能完整對齊，本報告不將任一數字視為目前系統的保證延遲。
+
+\subsection{限制與改進}
+\begin{itemize}
+\item \textbf{語音泛化：} 訓練者人數與指令樣本有限，可增加不同口音、距離和背景音下的錄音，保留獨立說話者測試集。
+\item \textbf{共用音訊與即時性：} 調音、語音和 BLE 共同負載可能使主迴圈延遲；應量測 buffer overrun、節拍抖動、通訊與模式切換，必要時再評估 RTOS 或工作優先序設計。
+\item \textbf{拍手與蜂鳴器干擾：} 麥克風可能把蜂鳴聲或回音辨認為拍手；應以不同距離、音量及速度量測誤判，並改善結構或訊號處理。
+\item \textbf{無線與使用體驗：} BLE 連線、重新連線、不同電腦與 iPhone 的相容性，以及無線傳輸造成的顯示延遲，需要更多實機驗證；動畫不作毫秒級校正。
+\item \textbf{量化測試：} 尚未建立完整 tuner 音高誤差、節拍週期誤差、各 BPM 節奏訓練準確率與多使用者語音測試表，不應以示意圖或單次 demo 取代量測。
+\end{itemize}
+
+\section{展示部署與操作流程}
+\begin{enumerate}
+\item 在 STM32CubeIDE 匯入 \texttt{ESLAB\_FINAL}，Refresh、Build，使用 ST-LINK 燒錄；確認板載麥克風及蜂鳴器接線、共地與供電。
+\item 斷開除供電外的必要開發連線後重新上電，確認韌體自動啟動。系統預設 Tuner、60 BPM、節拍停止，並自動初始化 BLE；開始節拍仍須使用語音或介面命令。
+\item 開啟 Mac BLE App 或執行 Windows Python \texttt{studio.py --ble}，等待 \texttt{MusicStudio} 連線；UART 可作備援。若不使用電腦，也可在支援的模式下以板載麥克風辨識語音。
+\item 演奏單音展示音名、頻率與偏差；切至節拍器設定速度並啟動；說「快十拍」觀察板上狀態與介面同步；再切換 Training，選擇節奏並拍手觀察結果。
+\item 展示前先在現場校正麥克風與拍手門檻、確認其他 BLE client 已斷線、準備 UART 備援與已上傳的影片。訓練時語音暫停，需由介面切換離開。
+\end{enumerate}
+示範順序與操作方法已規劃；各項實際現場連線、蜂鳴器與重啟結果需由組員於 demo 前確認。展示影片尚需另行上傳並在封面補入連結。
+
+\section{結論}
+本專題把音訊擷取、調音、中文關鍵詞辨識、節拍器和節奏評分整合至 STM32 IoT node，並透過 BLE 與 UART 提供外部操作。課程中的感測器輸入、DMA、計時器、中斷、GPIO 和無線通訊在同一裝置中協作；同時也顯示共享資源與即時效能是整合時的重要限制。未來可透過完整實板量測、多說話者資料與更穩健的音訊偵測改善系統。
+
+\begin{thebibliography}{99}\small
+\bibitem{stboard} STMicroelectronics, \emph{UM2153: Discovery kit for IoT node, multi-channel communication with STM32L4}. \href{https://www.st.com/resource/en/user_manual/dm00347848-discovery-kit-for-iot-node-multichannel-communication-with-stm32l4-stmicroelectronics.pdf}{ST 官方使用手冊（線上 PDF）}
+\bibitem{yin} A. de Cheveigné and H. Kawahara, ``YIN, a fundamental frequency estimator for speech and music,'' \emph{J. Acoust. Soc. Am.}, 2002. \url{https://pubmed.ncbi.nlm.nih.gov/12002874/}
+\bibitem{tcresnet} S. Choi et al., ``Temporal Convolution for Real-time Keyword Spotting on Mobile Devices,'' \emph{Interspeech}, 2019. \url{https://arxiv.org/abs/1904.03814}
+\bibitem{speechrepo} 黃郁涵等，\emph{ESlab\_final\_speechcontrol}，版本 \texttt{abc1d5d} 與中文模型文件。\url{https://github.com/estherhan1/ESlab_final_speechcontrol/tree/abc1d5d/model/chinese_tcres8_hp300_3speakers_bizui}
+\bibitem{metrorepo} 蔡昀珊等，\emph{embedded-systems-final\_metronome}，節奏訓練分支。\url{https://github.com/ystsai5433/embedded-systems-final_metronome/tree/feature/rhythm-training}
+\bibitem{xcube} STMicroelectronics, \emph{X-CUBE-AI}. \url{https://www.st.com/en/embedded-software/x-cube-ai.html}
+\bibitem{esc50} K. J. Piczak, ``ESC: Dataset for Environmental Sound Classification,'' ACM MM, 2015. \url{https://github.com/karolpiczak/ESC-50}
+\bibitem{speechcommands} P. Warden, ``Speech Commands: A Dataset for Limited-Vocabulary Speech Recognition,'' 2018. \url{https://arxiv.org/abs/1804.03209}
+\bibitem{slides} 專題組員，\emph{Final Project Presentation}，專案內部簡報，\texttt{presentation/} 目錄內的 PPTX。
+\bibitem{repo} 專題組員，\emph{STM32 Music Studio 原始碼與文件}。\url{https://github.com/chungcy312/eslab_final}
+\end{thebibliography}
+\end{document}

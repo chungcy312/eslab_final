@@ -12,7 +12,9 @@ enum {
     DMA_HALF_SAMPLES = 16,
     AUDIO_READ_SAMPLES = 256,
     CAPTURE_SAMPLES = 4096,
-    UPDATE_SAMPLES = 6 * AUDIO_READ_SAMPLES,
+    /* 192 ms between pitch updates. More often overloads the CPU while voice
+       recognition runs, and Voice_Poll then loses audio and restarts. */
+    UPDATE_SAMPLES = 12 * AUDIO_READ_SAMPLES,
     DMA_TIMEOUT_MS = 250
 };
 
